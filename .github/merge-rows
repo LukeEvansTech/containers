@@ -1,0 +1,6 @@
+# Check rows a pull request must pass before it merges (one per line).
+# Only rows that run on every pull request: the per-app build rows are
+# path-filtered and named after the app, so they cannot be listed here.
+lint / lint
+GitGuardian Security Checks
+CodeQL
