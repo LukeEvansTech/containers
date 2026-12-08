@@ -1,7 +1,7 @@
 # The published image tag comes from apps/logstash-sentinel/VERSION — a Renovate custom
 # manager keeps it in lockstep with this FROM tag. A stale VERSION ships a tag that lies
 # about the Logstash inside (9.1.10-tagged images carried 9.4.x/9.5.x for four days).
-FROM docker.elastic.co/logstash/logstash:9.5.7@sha256:f5a6622629188d48b9e45ddc659384b35e097931ca2ea09df4394508ba900c21
+FROM docker.elastic.co/logstash/logstash:9.6.0@sha256:1d29ec360c788c3525e37e39440a230bbbeff250323bd9ef32761b8904cb518c
 
 LABEL org.opencontainers.image.source="https://github.com/LukeEvansTech/containers"
 LABEL org.opencontainers.image.description="Logstash with the Microsoft Sentinel DCR output plugin — OPNsense → Sentinel syslog shipper"
