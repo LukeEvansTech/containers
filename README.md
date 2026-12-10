@@ -11,12 +11,13 @@ deployment to various hardware devices, designed to work with
 
 ## Available Containers
 
-| Container | Description | Architectures |
-|-----------|-------------|---------------|
-| [apc-deployer](./apps/apc-deployer) | Deploy certificates to APC Network Management Cards via SSH ([apc-p15-tool](https://github.com/gregtwallace/apc-p15-tool)) | `linux/amd64` |
-| [brother-deployer](./apps/brother-deployer) | Deploy certificates to Brother network printers ([brother-cert](https://github.com/gregtwallace/brother-cert)) | `linux/amd64` |
-| [logstash-sentinel](./apps/logstash-sentinel) | Logstash with the Microsoft Sentinel output plugin baked in | `linux/amd64` |
-| [onyx-deployer](./apps/onyx-deployer) | Deploy certificates to NVIDIA Onyx switches via the JSON API | `linux/amd64` |
+| Container                                     | Description                                                                                                                | Architectures |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| [apc-deployer](./apps/apc-deployer)           | Deploy certificates to APC Network Management Cards via SSH ([apc-p15-tool](https://github.com/gregtwallace/apc-p15-tool)) | `linux/amd64` |
+| [brother-deployer](./apps/brother-deployer)   | Deploy certificates to Brother network printers ([brother-cert](https://github.com/gregtwallace/brother-cert))             | `linux/amd64` |
+| [logstash-sentinel](./apps/logstash-sentinel) | Logstash with the Microsoft Sentinel output plugin baked in                                                                | `linux/amd64` |
+| [onyx-deployer](./apps/onyx-deployer)         | Deploy certificates to NVIDIA Onyx switches via the JSON API                                                               | `linux/amd64` |
+| [rex](./apps/rex)                             | Rex terminal session server with a small shell toolset                                                                     | `linux/amd64` |
 
 > **Moved:** `supermicro-ipmi-cert` graduated to its own repository on 2026-08-02 —
 > [LukeEvansTech/supermicro-ipmi-cert](https://github.com/LukeEvansTech/supermicro-ipmi-cert).

@@ -29,5 +29,14 @@
       ],
       datasourceTemplate: "rubygems",
     },
+    {
+      // The image tag and the installed Rex both come from VERSION, so one bump moves both.
+      customType: "regex",
+      managerFilePatterns: ["/^apps/rex/VERSION$/"],
+      matchStrings: ["^(?<currentValue>\\S+)"],
+      depNameTemplate: "rex",
+      datasourceTemplate: "deb",
+      registryUrlTemplate: "https://pkgs.superlogical.com/rex/apt?suite=stable&components=main&binaryArch=amd64",
+    },
   ],
 }
