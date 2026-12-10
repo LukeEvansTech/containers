@@ -11,7 +11,7 @@ rules:
 
   # Allow truthy values like 'on' in GitHub Actions
   truthy:
-    allowed-values: ['true', 'false', 'on', 'off', 'yes', 'no']
+    allowed-values: ["true", "false", "on", "off", "yes", "no"]
     check-keys: false
 
   # Indentation
