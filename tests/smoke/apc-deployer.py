@@ -15,6 +15,7 @@ async def start_web_ui():
     """Serve the new certificate, as the card does once the key and certificate are installed."""
     (STATE / "active.pem").write_bytes(files["/ssl/nmc.crt"])
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(STATE / "active.pem", "/certs/new.key")
     await asyncio.start_server(
         lambda _reader, writer: writer.close(), "", 443, ssl=context

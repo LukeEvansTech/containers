@@ -67,9 +67,7 @@ class Switch(BaseHTTPRequestHandler):
         elif "session=stub" not in self.headers.get("Cookie", ""):
             self.reply(403)
         elif action == "json-login":
-            self.reply(
-                302, Location=self.path.replace("json-login", "internal-json-login")
-            )
+            self.reply(302, Location="/admin/launch?action=internal-json-login")
         else:
             data = run(json.loads(body)["cmd"])
             status = "ERROR" if data is None else "OK"
@@ -79,6 +77,7 @@ class Switch(BaseHTTPRequestHandler):
 
 server = ThreadingHTTPServer(("", 443), Switch)
 context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+context.minimum_version = ssl.TLSVersion.TLSv1_2
 context.load_cert_chain("/certs/old.pem", "/certs/old.key")
 server.socket = context.wrap_socket(server.socket, server_side=True)
 (STATE / "ready").touch()
