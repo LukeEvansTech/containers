@@ -3,7 +3,7 @@
 Container images for home infrastructure certificate management
 
 ![GitHub Repo stars](https://img.shields.io/github/stars/LukeEvansTech/containers?style=for-the-badge)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/LukeEvansTech/containers/release.yaml?style=for-the-badge&label=Release)
+![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/LukeEvansTech/containers/build-and-push.yaml?branch=main&style=for-the-badge&label=Build)
 
 Welcome to my container images! These are purpose-built containers for automated certificate
 deployment to various hardware devices, designed to work with
