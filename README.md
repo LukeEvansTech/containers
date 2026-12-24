@@ -70,14 +70,21 @@ docker build -t ghcr.io/lukevanstech/apc-deployer:latest .
 docker push ghcr.io/lukevanstech/apc-deployer:latest
 ```
 
+Run a built deployer against its stub device, which is also what CI does on a pull request:
+
+```bash
+tests/smoke/run.sh apc-deployer ghcr.io/lukeevanstech/apc-deployer:latest
+```
+
 ## Contributing
 
 Contributions are welcome! If you have additional hardware devices that need certificate management, follow this pattern:
 
 1. Create a new directory in `apps/`
 2. Include a `Dockerfile`, deployment script, and `README.md`
-3. Test with Cert Warden
-4. Submit a PR
+3. Add a stub device in `tests/smoke/<app>.py`, a `deploy` case in `tests/smoke/run.sh` and the app in `.github/workflows/smoke.yaml`
+4. Test with Cert Warden
+5. Submit a PR
 
 ## Credits
 

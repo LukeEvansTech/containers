@@ -1,0 +1,38 @@
+---
+name: Smoke Test Deployers
+
+on:
+  pull_request:
+    paths:
+      - "apps/apc-deployer/**"
+      - "apps/brother-deployer/**"
+      - "apps/onyx-deployer/**"
+      - "tests/smoke/**"
+      - ".github/workflows/smoke.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        app: [apc-deployer, brother-deployer, onyx-deployer]
+      fail-fast: false
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --platform linux/amd64 -t "smoke/$APP" "apps/$APP"
+
+      - name: Deploy a certificate to a stub device
+        run: tests/smoke/run.sh "$APP" "smoke/$APP"

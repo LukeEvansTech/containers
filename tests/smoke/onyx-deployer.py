@@ -1,0 +1,85 @@
+"""Stub NVIDIA Onyx switch: form login, then the JSON command API over HTTPS."""
+
+import json
+import re
+import ssl
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+STATE = Path("/state")
+certs: dict[str, dict[str, str]] = {}
+web = {"name": "system-self-signed"}
+
+
+def run(cmd):
+    """Apply one CLI command and return its data, or None when the switch would reject it."""
+    if cmd == "show web":
+        return [
+            {
+                "header": "Web User Interface",
+                "HTTPS certificate name": web["name"],
+                "HTTPS enabled": "yes",
+            }
+        ]
+    if cmd == "show crypto certificate":
+        return []
+    part = re.fullmatch(
+        r'crypto certificate name (\S+) (public-cert|private-key) pem "(.+)"', cmd, re.S
+    )
+    if part:
+        certs.setdefault(part[1], {})[part[2]] = part[3]
+        return []
+    use = re.fullmatch(r"web https certificate name (\S+)", cmd)
+    if use and len(certs.get(use[1], {})) == 2:
+        web["name"] = use[1]
+        return []
+    if cmd == "write memory" and web["name"] in certs:
+        (STATE / "active.pem").write_text(
+            certs[web["name"]]["public-cert"], encoding="utf-8"
+        )
+        return []
+    return None
+
+
+class Switch(BaseHTTPRequestHandler):
+    """The three endpoints the deployer uses."""
+
+    def reply(self, status, body=b"", **headers):
+        """Send one response."""
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        """Log in, redirect as the switch does, or run a command."""
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        action = parse_qs(urlparse(self.path).query)["action"][0]
+        if action == "login":
+            ok = parse_qs(body.decode()) == {
+                "f_user_id": ["admin"],
+                "f_password": ["secret"],
+            }
+            self.reply(200, **({"Set_Cookie": "session=stub; Path=/"} if ok else {}))
+        elif "session=stub" not in self.headers.get("Cookie", ""):
+            self.reply(403)
+        elif action == "json-login":
+            self.reply(
+                302, Location=self.path.replace("json-login", "internal-json-login")
+            )
+        else:
+            data = run(json.loads(body)["cmd"])
+            status = "ERROR" if data is None else "OK"
+            answer = {"status": status, "status_message": "", "data": data}
+            self.reply(200, json.dumps(answer).encode())
+
+
+server = ThreadingHTTPServer(("", 443), Switch)
+context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+context.load_cert_chain("/certs/old.pem", "/certs/old.key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+(STATE / "ready").touch()
+server.serve_forever()
