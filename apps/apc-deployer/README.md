@@ -17,15 +17,15 @@ Container for deploying SSL certificates to APC Network Management Cards (NMC) v
 
 ## Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `APC_HOSTNAME` | Yes | APC NMC hostname or IP address |
-| `APC_USERNAME` | Yes | APC admin username |
-| `APC_PASSWORD` | Yes | APC admin password |
-| `APC_FINGERPRINT` | Yes | SSH host key fingerprint (SHA256) |
-| `APC_INSECURE_CIPHER` | No | Set to `true` for legacy devices (default: `false`) |
-| `CERTIFICATE_PEM` | Yes | Certificate in PEM format |
-| `PRIVATE_KEY_PEM` | Yes | Private key in PEM format |
+| Variable              | Required | Description                                                                     |
+| --------------------- | -------- | ------------------------------------------------------------------------------- |
+| `APC_HOSTNAME`        | Yes      | APC NMC hostname or IP address                                                  |
+| `APC_USERNAME`        | Yes      | APC admin username                                                              |
+| `APC_PASSWORD`        | Yes      | APC admin password                                                              |
+| `APC_FINGERPRINT`     | Yes      | SSH host key fingerprint: SHA256 in base64 or hex, without the `SHA256:` prefix |
+| `APC_INSECURE_CIPHER` | No       | Set to `true` for legacy devices (default: `false`)                             |
+| `CERTIFICATE_PEM`     | Yes      | Certificate in PEM format                                                       |
+| `PRIVATE_KEY_PEM`     | Yes      | Private key in PEM format                                                       |
 
 ## Usage
 
@@ -36,7 +36,7 @@ docker run --rm \
   -e APC_HOSTNAME="10.0.0.1" \
   -e APC_USERNAME="apc" \
   -e APC_PASSWORD="password" \
-  -e APC_FINGERPRINT="SHA256:xxx..." \
+  -e APC_FINGERPRINT="xxx..." \
   -e CERTIFICATE_PEM="$(cat cert.pem)" \
   -e PRIVATE_KEY_PEM="$(cat key.pem)" \
   ghcr.io/lukeevanstech/apc-deployer:latest \
