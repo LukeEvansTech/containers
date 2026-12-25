@@ -49,7 +49,9 @@ class OnyxCertUpdater:
 
         # Setup logging
         log_level = logging.DEBUG if debug else logging.INFO
-        logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s")
+        logging.basicConfig(
+            level=log_level, format="%(asctime)s - %(levelname)s - %(message)s"
+        )
         self.logger = logging.getLogger("OnyxCertUpdater")
 
         # Create SSL context that ignores certificate verification
@@ -70,13 +72,15 @@ class OnyxCertUpdater:
         Login to switch via form-based authentication
         :return: bool
         """
-        login_url = f"{self.base_url}/admin/launch?script=rh&template=login&action=login"
+        login_url = (
+            f"{self.base_url}/admin/launch?script=rh&template=login&action=login"
+        )
 
         login_data = urllib.parse.urlencode(
             {"f_user_id": self.username, "f_password": self.password}
         ).encode("utf-8")
 
-        self.logger.debug(f"Logging in to {self.hostname}")
+        self.logger.debug("Logging in to %s", self.hostname)
 
         try:
             request = urllib.request.Request(
@@ -100,8 +104,8 @@ class OnyxCertUpdater:
             self.logger.error("Login failed - no session cookie obtained")
             return False
 
-        except Exception as e:
-            self.logger.error(f"Login error: {e}")
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self.logger.error("Login error: %s", e)
             return False
 
     def execute_command(self, cmd):
@@ -115,11 +119,14 @@ class OnyxCertUpdater:
 
         payload = json.dumps({"cmd": cmd}).encode("utf-8")
 
-        self.logger.debug(f"Executing command: {cmd[:100]}...")
+        self.logger.debug("Executing command: %s...", cmd[:100])
 
         try:
             request = urllib.request.Request(
-                api_url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+                api_url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
             )
 
             response = self.opener.open(request, timeout=REQUEST_TIMEOUT)
@@ -133,16 +140,17 @@ class OnyxCertUpdater:
             result = json.loads(response_data)
 
             if result.get("status") == "OK":
-                self.logger.debug(f"Command successful: {result.get('status_message', '')}")
-                return result
+                self.logger.debug(
+                    "Command successful: %s", result.get("status_message", "")
+                )
             else:
                 self.logger.error(
-                    f"Command failed: {result.get('status_message', 'Unknown error')}"
+                    "Command failed: %s", result.get("status_message", "Unknown error")
                 )
-                return result
+            return result
 
-        except Exception as e:
-            self.logger.error(f"Command execution error: {e}")
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self.logger.error("Command execution error: %s", e)
             return None
 
     def get_current_cert_info(self):
@@ -197,19 +205,19 @@ class OnyxCertUpdater:
         :return: bool
         """
         # Import public certificate
-        self.logger.info(f"Importing public certificate as '{cert_name}'")
+        self.logger.info("Importing public certificate as '%s'", cert_name)
         cert_cmd = f'crypto certificate name {cert_name} public-cert pem "{cert_pem}"'
         result = self.execute_command(cert_cmd)
         if not result or result.get("status") != "OK":
-            self.logger.error(f"Failed to import public certificate: {result}")
+            self.logger.error("Failed to import public certificate: %s", result)
             return False
 
         # Import private key
-        self.logger.info(f"Importing private key for '{cert_name}'")
+        self.logger.info("Importing private key for '%s'", cert_name)
         key_cmd = f'crypto certificate name {cert_name} private-key pem "{key_pem}"'
         result = self.execute_command(key_cmd)
         if not result or result.get("status") != "OK":
-            self.logger.error(f"Failed to import private key: {result}")
+            self.logger.error("Failed to import private key: %s", result)
             return False
 
         self.logger.info("Certificate and key imported successfully")
@@ -221,10 +229,10 @@ class OnyxCertUpdater:
         :param cert_name: Name of certificate to use
         :return: bool
         """
-        self.logger.info(f"Setting HTTPS certificate to '{cert_name}'")
+        self.logger.info("Setting HTTPS certificate to '%s'", cert_name)
         result = self.execute_command(f"web https certificate name {cert_name}")
         if not result or result.get("status") != "OK":
-            self.logger.error(f"Failed to set HTTPS certificate: {result}")
+            self.logger.error("Failed to set HTTPS certificate: %s", result)
             return False
 
         return True
@@ -235,10 +243,10 @@ class OnyxCertUpdater:
         :param cert_name: Name of certificate to delete
         :return: bool
         """
-        self.logger.info(f"Deleting certificate '{cert_name}'")
+        self.logger.info("Deleting certificate '%s'", cert_name)
         result = self.execute_command(f"no crypto certificate name {cert_name}")
         if not result or result.get("status") != "OK":
-            self.logger.error(f"Failed to delete certificate: {result}")
+            self.logger.error("Failed to delete certificate: %s", result)
             return False
         return True
 
@@ -250,7 +258,7 @@ class OnyxCertUpdater:
         self.logger.info("Saving configuration")
         result = self.execute_command("write memory")
         if not result or result.get("status") != "OK":
-            self.logger.error(f"Failed to save configuration: {result}")
+            self.logger.error("Failed to save configuration: %s", result)
             return False
         return True
 
@@ -281,7 +289,7 @@ def parse_cert_expiry(pem_file):
 
 def read_pem_file(filepath):
     """Read PEM file and return contents"""
-    with open(filepath) as f:
+    with open(filepath, encoding="utf-8") as f:
         return f.read().strip()
 
 
@@ -289,20 +297,28 @@ def main():
     parser = argparse.ArgumentParser(
         description="Update NVIDIA Onyx switch SSL certificate via JSON API"
     )
-    parser.add_argument("--hostname", required=True, help="Onyx switch hostname or IP address")
-    parser.add_argument("--username", required=True, help="Switch username with admin access")
+    parser.add_argument(
+        "--hostname", required=True, help="Onyx switch hostname or IP address"
+    )
+    parser.add_argument(
+        "--username", required=True, help="Switch username with admin access"
+    )
     parser.add_argument("--password", required=True, help="Switch password")
     parser.add_argument(
         "--cert-name",
         default="custom-cert",
         help="Name for the certificate on the switch (default: custom-cert)",
     )
-    parser.add_argument("--key-file", required=True, help="X.509 Private key filename (PEM format)")
+    parser.add_argument(
+        "--key-file", required=True, help="X.509 Private key filename (PEM format)"
+    )
     parser.add_argument(
         "--cert-file", required=True, help="X.509 Certificate filename (PEM format)"
     )
     parser.add_argument(
-        "--force-update", action="store_true", help="Force update even if certificate seems current"
+        "--force-update",
+        action="store_true",
+        help="Force update even if certificate seems current",
     )
     parser.add_argument(
         "--no-save", action="store_true", help="Do not save configuration after update"
@@ -322,7 +338,10 @@ def main():
 
     # Create updater
     updater = OnyxCertUpdater(
-        hostname=args.hostname, username=args.username, password=args.password, debug=args.debug
+        hostname=args.hostname,
+        username=args.username,
+        password=args.password,
+        debug=args.debug,
     )
 
     # Login
@@ -345,7 +364,9 @@ def main():
     if existing_validity and not args.force_update:
         existing_expiry_str = existing_validity.get("expires")
         if existing_expiry_str:
-            existing_expiry = datetime.strptime(existing_expiry_str, "%Y/%m/%d %H:%M:%S")
+            existing_expiry = datetime.strptime(
+                existing_expiry_str, "%Y/%m/%d %H:%M:%S"
+            )
             if new_expiry and existing_expiry == new_expiry:
                 print("Certificate already up to date (expiry dates match)")
                 sys.exit(0)
