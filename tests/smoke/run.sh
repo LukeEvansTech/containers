@@ -40,6 +40,7 @@ test -f "$work/state/ready"
 
 deploy() {
     local password=$1
+    shift
     local cmd
     case "$app" in
     apc-deployer)
@@ -61,7 +62,7 @@ deploy() {
         return 64
         ;;
     esac
-    docker run --rm --platform linux/amd64 --network "$net" -v "$work/certs:/certs:ro" "$image" "${cmd[@]}"
+    docker run --rm --platform linux/amd64 --network "$net" -v "$work/certs:/certs:ro" "$image" "${cmd[@]}" "$@"
 }
 
 echo "== wrong password: must fail and change nothing"
@@ -70,6 +71,23 @@ deploy wrong || status=$?
 if [ "$status" -eq 0 ] || [ "$status" -ge 64 ] || [ -e "$work/state/active.pem" ]; then
     echo "FAIL: exit $status with a wrong password" >&2
     exit 1
+fi
+
+if [ "$app" = onyx-deployer ]; then
+    echo "== rejected key import: must fail and log the status, not the command"
+    status=0
+    deploy secret --cert-name rejected --debug >"$work/rejected.log" 2>&1 || status=$?
+    if grep -qF -e "PRIVATE KEY" -f <(grep -v -e "-----" "$work/certs/new.key") "$work/rejected.log"; then
+        echo "FAIL: the output contains the text of the key command" >&2
+        exit 1
+    fi
+    if [ "$status" -ne 2 ] || [ -e "$work/state/active.pem" ] ||
+        ! grep -qF "Executing command: private key import" "$work/rejected.log" ||
+        ! grep -qF "Failed to import private key: status ERROR" "$work/rejected.log"; then
+        cat "$work/rejected.log" >&2
+        echo "FAIL: exit $status with a rejected key import" >&2
+        exit 1
+    fi
 fi
 
 echo "== right password: the device must end up serving the new certificate"

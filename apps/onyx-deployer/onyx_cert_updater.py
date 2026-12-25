@@ -108,10 +108,21 @@ class OnyxCertUpdater:
             self.logger.error("Login error: %s", e)
             return False
 
-    def execute_command(self, cmd):
+    @staticmethod
+    def reply_status(result):
+        """
+        Describe a failed reply for the log, without the rest of the reply
+        :param result: dict returned by execute_command(), or None
+        :return: str
+        """
+        return f"status {result.get('status')}" if result else "no usable reply"
+
+    def execute_command(self, cmd, label=None):
         """
         Execute a command via JSON API
         :param cmd: Command string to execute
+        :param label: Text to log in place of a command that must not be logged. The
+            status message of the reply is then left out too, as it may repeat the command
         :return: dict with response or None on error
         """
         # Use json-login endpoint - PostRedirectHandler will preserve POST data on redirect
@@ -119,7 +130,7 @@ class OnyxCertUpdater:
 
         payload = json.dumps({"cmd": cmd}).encode("utf-8")
 
-        self.logger.debug("Executing command: %s...", cmd[:100])
+        self.logger.debug("Executing command: %s...", label or cmd[:100])
 
         try:
             request = urllib.request.Request(
@@ -141,11 +152,12 @@ class OnyxCertUpdater:
 
             if result.get("status") == "OK":
                 self.logger.debug(
-                    "Command successful: %s", result.get("status_message", "")
+                    "Command successful: %s", label or result.get("status_message", "")
                 )
             else:
                 self.logger.error(
-                    "Command failed: %s", result.get("status_message", "Unknown error")
+                    "Command failed: %s",
+                    label or result.get("status_message", "Unknown error"),
                 )
             return result
 
@@ -209,15 +221,19 @@ class OnyxCertUpdater:
         cert_cmd = f'crypto certificate name {cert_name} public-cert pem "{cert_pem}"'
         result = self.execute_command(cert_cmd)
         if not result or result.get("status") != "OK":
-            self.logger.error("Failed to import public certificate: %s", result)
+            self.logger.error(
+                "Failed to import public certificate: %s", self.reply_status(result)
+            )
             return False
 
         # Import private key
         self.logger.info("Importing private key for '%s'", cert_name)
         key_cmd = f'crypto certificate name {cert_name} private-key pem "{key_pem}"'
-        result = self.execute_command(key_cmd)
+        result = self.execute_command(key_cmd, label="private key import")
         if not result or result.get("status") != "OK":
-            self.logger.error("Failed to import private key: %s", result)
+            self.logger.error(
+                "Failed to import private key: %s", self.reply_status(result)
+            )
             return False
 
         self.logger.info("Certificate and key imported successfully")
@@ -232,7 +248,9 @@ class OnyxCertUpdater:
         self.logger.info("Setting HTTPS certificate to '%s'", cert_name)
         result = self.execute_command(f"web https certificate name {cert_name}")
         if not result or result.get("status") != "OK":
-            self.logger.error("Failed to set HTTPS certificate: %s", result)
+            self.logger.error(
+                "Failed to set HTTPS certificate: %s", self.reply_status(result)
+            )
             return False
 
         return True
@@ -246,7 +264,9 @@ class OnyxCertUpdater:
         self.logger.info("Deleting certificate '%s'", cert_name)
         result = self.execute_command(f"no crypto certificate name {cert_name}")
         if not result or result.get("status") != "OK":
-            self.logger.error("Failed to delete certificate: %s", result)
+            self.logger.error(
+                "Failed to delete certificate: %s", self.reply_status(result)
+            )
             return False
         return True
 
@@ -258,7 +278,9 @@ class OnyxCertUpdater:
         self.logger.info("Saving configuration")
         result = self.execute_command("write memory")
         if not result or result.get("status") != "OK":
-            self.logger.error("Failed to save configuration: %s", result)
+            self.logger.error(
+                "Failed to save configuration: %s", self.reply_status(result)
+            )
             return False
         return True
 
