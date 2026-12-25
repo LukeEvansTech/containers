@@ -12,24 +12,24 @@ Container for deploying SSL certificates to NVIDIA Onyx switches via the JSON AP
 ### 1. Build and Push Container
 
 ```bash
-docker build -t ghcr.io/lukevanstech/onyx-deployer:latest .
-docker push ghcr.io/lukevanstech/onyx-deployer:latest
+docker build -t ghcr.io/lukeevanstech/onyx-deployer:latest .
+docker push ghcr.io/lukeevanstech/onyx-deployer:latest
 ```
 
 ### 2. Configure in Cert Warden
 
 In Cert Warden's certificate post-processing settings, configure the container with these environment variables:
 
-| Variable | Required | Description | Example |
-|----------|----------|-------------|---------|
-| `CERTIFICATE_PEM` | Yes | Certificate from Cert Warden | `{{CERTIFICATE_PEM}}` |
-| `PRIVATE_KEY_PEM` | Yes | Private key from Cert Warden | `{{PRIVATE_KEY_PEM}}` |
-| `ONYX_HOSTNAME` | Yes | Switch hostname or IP | `10.0.0.1` |
-| `ONYX_USERNAME` | Yes | Admin username | `admin` |
-| `ONYX_PASSWORD` | Conditional | Password (or use `ONYX_PASSWORD_ENV`) | `password123` |
-| `ONYX_PASSWORD_ENV` | Conditional | Name of env var containing password | `ONYX_SECRET` |
-| `ONYX_CERT_NAME` | No | Certificate name on switch (default: `custom-cert`) | `my-cert` |
-| `ONYX_NO_SAVE` | No | Skip saving config (default: false) | `false` |
+| Variable            | Required    | Description                                         | Example               |
+| ------------------- | ----------- | --------------------------------------------------- | --------------------- |
+| `CERTIFICATE_PEM`   | Yes         | Certificate from Cert Warden                        | `{{CERTIFICATE_PEM}}` |
+| `PRIVATE_KEY_PEM`   | Yes         | Private key from Cert Warden                        | `{{PRIVATE_KEY_PEM}}` |
+| `ONYX_HOSTNAME`     | Yes         | Switch hostname or IP                               | `10.0.0.1`            |
+| `ONYX_USERNAME`     | Yes         | Admin username                                      | `admin`               |
+| `ONYX_PASSWORD`     | Conditional | Password (or use `ONYX_PASSWORD_ENV`)               | `<your password>`     |
+| `ONYX_PASSWORD_ENV` | Conditional | Name of env var containing password                 | `ONYX_SECRET`         |
+| `ONYX_CERT_NAME`    | No          | Certificate name on switch (default: `custom-cert`) | `my-cert`             |
+| `ONYX_NO_SAVE`      | No          | Skip saving config (default: false)                 | `false`               |
 
 ### 3. Example Cert Warden Configuration
 
@@ -43,7 +43,7 @@ environment_variables:
   PRIVATE_KEY_PEM: "{{PRIVATE_KEY_PEM}}"
   ONYX_HOSTNAME: "switch.example.com"
   ONYX_USERNAME: "admin"
-  ONYX_PASSWORD_ENV: "ONYX_PASSWORD"  # Fetch from Kubernetes secret
+  ONYX_PASSWORD_ENV: "ONYX_PASSWORD" # Fetch from Kubernetes secret
   ONYX_CERT_NAME: "cert-warden-cert"
 ```
 
@@ -72,16 +72,18 @@ envFrom:
 
 ## Manual Testing
 
-Test the container directly:
+Test the container directly. It runs as UID 65534, which needs read access to both files:
 
 ```bash
 docker run --rm \
-  -e ONYX_HOSTNAME="192.168.1.100" \
-  -e ONYX_USERNAME="admin" \
-  -e ONYX_PASSWORD="password" \
-  -e CERTIFICATE_PEM="$(cat fullchain.pem)" \
-  -e PRIVATE_KEY_PEM="$(cat privkey.pem)" \
-  ghcr.io/lukevanstech/onyx-deployer:latest
+  -v /path/to/certs:/certs:ro \
+  ghcr.io/lukeevanstech/onyx-deployer:latest \
+  --hostname 192.168.1.100 \
+  --username admin \
+  --password '<your password>' \
+  --cert-file /certs/fullchain.pem \
+  --key-file /certs/privkey.pem \
+  --cert-name custom-cert
 ```
 
 Or test with the Python script directly:
@@ -150,7 +152,7 @@ write memory
 ### Empty API Response
 
 - The JSON API redirects from `json-login` to `internal-json-login`
-- If using curl, ensure `-L` flag is used to follow redirects
+- If using cURL, ensure `-L` flag is used to follow redirects
 - Session cookie must be preserved across requests
 
 ## Credits

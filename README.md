@@ -66,8 +66,8 @@ Each container can be built individually:
 
 ```bash
 cd apps/apc-deployer
-docker build -t ghcr.io/lukevanstech/apc-deployer:latest .
-docker push ghcr.io/lukevanstech/apc-deployer:latest
+docker build -t ghcr.io/lukeevanstech/apc-deployer:latest .
+docker push ghcr.io/lukeevanstech/apc-deployer:latest
 ```
 
 Run a built deployer against its stub device, which is also what CI does on a pull request:
