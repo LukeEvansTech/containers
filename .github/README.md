@@ -15,8 +15,7 @@ Your containers will be published to: `ghcr.io/lukeevanstech/<app-name>`
 The workflow uses `GITHUB_TOKEN` to push to GHCR. You need to grant write permissions:
 
 1. Go to your repository: <https://github.com/LukeEvansTech/containers/settings/actions>
-2. Under **Workflow permissions**, select:
-   - ✅ **Read and write permissions**
+2. Under **Workflow permissions**, select **Read and write permissions**
 3. Click **Save**
 
 ### 2. Configure Package Visibility (Optional)
