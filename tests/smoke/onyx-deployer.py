@@ -27,6 +27,8 @@ def run(cmd):
     part = re.fullmatch(
         r'crypto certificate name (\S+) (public-cert|private-key) pem "(.+)"', cmd, re.S
     )
+    if part and part[1] == "rejected" and part[2] == "private-key":
+        return None
     if part:
         certs.setdefault(part[1], {})[part[2]] = part[3]
         return []
@@ -69,9 +71,13 @@ class Switch(BaseHTTPRequestHandler):
         elif action == "json-login":
             self.reply(302, Location="/admin/launch?action=internal-json-login")
         else:
-            data = run(json.loads(body)["cmd"])
-            status = "ERROR" if data is None else "OK"
-            answer = {"status": status, "status_message": "", "data": data}
+            cmd = json.loads(body)["cmd"]
+            data = run(cmd)
+            answer = {"status": "OK", "status_message": "", "data": data}
+            if data is None:
+                # Repeat the command, so that the test sees what the deployer logs of it.
+                answer |= {"status": "ERROR", "status_message": f"rejected: {cmd}"}
+                answer["executed_command"] = cmd
             self.reply(200, json.dumps(answer).encode())
 
 
