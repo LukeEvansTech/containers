@@ -46,7 +46,9 @@ class APCUpdater:
 
         # Setup logging
         log_level = logging.DEBUG if debug else logging.INFO
-        logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s")
+        logging.basicConfig(
+            level=log_level, format="%(asctime)s - %(levelname)s - %(message)s"
+        )
         self.logger = logging.getLogger("APCUpdater")
 
     def install_cert(self, key_file, cert_file):
@@ -56,16 +58,16 @@ class APCUpdater:
         :param cert_file: filename to X.509 certificate PEM
         :return: bool
         """
-        self.logger.info(f"Installing certificate to APC NMC at {self.hostname}")
-        self.logger.debug(f"Reading certificate from {cert_file}")
-        self.logger.debug(f"Reading key from {key_file}")
+        self.logger.info("Installing certificate to APC NMC at %s", self.hostname)
+        self.logger.debug("Reading certificate from %s", cert_file)
+        self.logger.debug("Reading key from %s", key_file)
 
         # Verify files exist
         if not os.path.isfile(key_file):
-            self.logger.error(f"Key file '{key_file}' doesn't exist!")
+            self.logger.error("Key file '%s' doesn't exist!", key_file)
             return False
         if not os.path.isfile(cert_file):
-            self.logger.error(f"Certificate file '{cert_file}' doesn't exist!")
+            self.logger.error("Certificate file '%s' doesn't exist!", cert_file)
             return False
 
         # Build the apc-p15-tool command
@@ -94,17 +96,25 @@ class APCUpdater:
         if self.debug:
             cmd.append("--debug")
 
-        self.logger.debug(f"Executing command: {' '.join(cmd[:7])} [credentials hidden]")
+        self.logger.debug(
+            "Executing command: %s [credentials hidden]", " ".join(cmd[:7])
+        )
 
         try:
             # Run the apc-p15-tool command
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=REQUEST_TIMEOUT)
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=REQUEST_TIMEOUT,
+                check=False,
+            )
 
             # Log output
             if result.stdout:
-                self.logger.info(f"apc-p15-tool output:\n{result.stdout}")
+                self.logger.info("apc-p15-tool output:\n%s", result.stdout)
             if result.stderr:
-                self.logger.warning(f"apc-p15-tool stderr:\n{result.stderr}")
+                self.logger.warning("apc-p15-tool stderr:\n%s", result.stderr)
 
             # Check if certificate was installed successfully
             # The tool may return non-zero if verification fails, but install can still succeed
@@ -118,26 +128,36 @@ class APCUpdater:
 
             # If we didn't find the success message, check the return code
             if result.returncode != 0:
-                self.logger.error(f"apc-p15-tool failed with return code {result.returncode}")
+                self.logger.error(
+                    "apc-p15-tool failed with return code %s", result.returncode
+                )
                 return False
 
             self.logger.info("✅ Certificate installed successfully!")
             return True
 
         except subprocess.TimeoutExpired:
-            self.logger.error(f"apc-p15-tool timed out after {REQUEST_TIMEOUT} seconds")
+            self.logger.error(
+                "apc-p15-tool timed out after %s seconds", REQUEST_TIMEOUT
+            )
             return False
-        except Exception as e:
-            self.logger.error(f"Failed to execute apc-p15-tool: {e}")
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            self.logger.error("Failed to execute apc-p15-tool: %s", e)
             return False
 
 
 def main():
     parser = argparse.ArgumentParser(description="Update APC NMC SSL certificate")
-    parser.add_argument("--hostname", required=True, help="APC NMC hostname or IP address")
-    parser.add_argument("--username", required=True, help="APC NMC username with admin access")
+    parser.add_argument(
+        "--hostname", required=True, help="APC NMC hostname or IP address"
+    )
+    parser.add_argument(
+        "--username", required=True, help="APC NMC username with admin access"
+    )
     parser.add_argument("--password", required=True, help="APC NMC user password")
-    parser.add_argument("--fingerprint", required=True, help="APC NMC SSH host key fingerprint")
+    parser.add_argument(
+        "--fingerprint", required=True, help="APC NMC SSH host key fingerprint"
+    )
     parser.add_argument("--key-file", required=True, help="X.509 Private key filename")
     parser.add_argument("--cert-file", required=True, help="X.509 Certificate filename")
     parser.add_argument(
@@ -150,8 +170,12 @@ def main():
         action="store_true",
         help="Use insecure ciphers for older APC devices (--insecurecipher)",
     )
-    parser.add_argument("--quiet", action="store_true", help="Do not output anything if successful")
-    parser.add_argument("--debug", action="store_true", help="Output additional debugging")
+    parser.add_argument(
+        "--quiet", action="store_true", help="Do not output anything if successful"
+    )
+    parser.add_argument(
+        "--debug", action="store_true", help="Output additional debugging"
+    )
     args = parser.parse_args()
 
     # Confirm args
