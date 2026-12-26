@@ -64,7 +64,11 @@ class APCUpdater:
         certificate block, or a long run of base64 or hex."""
         # Mask the union of matches. Replacing one first can break a delimiter
         # or split a long run into two short ones.
-        spans = [m.span() for pattern in (PEM_BLOCK, LONG_RUN) for m in pattern.finditer(text)]
+        spans = [
+            m.span()
+            for pattern in (PEM_BLOCK, LONG_RUN)
+            for m in pattern.finditer(text)
+        ]
         if self.password:
             start = text.find(self.password)
             while start >= 0:

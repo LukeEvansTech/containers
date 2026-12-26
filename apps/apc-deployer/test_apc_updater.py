@@ -2,7 +2,7 @@
 
 import unittest
 
-from apc_updater import APCUpdater, HIDDEN
+from apc_updater import HIDDEN, APCUpdater
 
 
 class OutputTests(unittest.TestCase):
