@@ -19,10 +19,18 @@
 import argparse
 import logging
 import os
+import re
 import subprocess
 import sys
 
 REQUEST_TIMEOUT = 30.0
+HIDDEN = "[hidden]"
+# A PEM block, also one whose end is missing.
+PEM_BLOCK = re.compile(
+    r"-----BEGIN [^\n]*?-----.*?(?:-----END [^\n]*?-----|\Z)", re.DOTALL
+)
+# A long run of base64 or hex, such as a key or a p15 file printed on one line.
+LONG_RUN = re.compile(r"[A-Za-z0-9+/=]{64,}")
 
 
 class APCUpdater:
@@ -50,6 +58,18 @@ class APCUpdater:
             level=log_level, format="%(asctime)s - %(levelname)s - %(message)s"
         )
         self.logger = logging.getLogger("APCUpdater")
+
+    def shown(self, text):
+        """The tool's output as it may be logged: without the password, a key or
+        certificate block, or a long run of base64 or hex."""
+        if self.password:
+            text = text.replace(self.password, HIDDEN)
+        return LONG_RUN.sub(HIDDEN, PEM_BLOCK.sub(HIDDEN, text))
+
+    def last_line(self, text):
+        """The last line the tool printed, as it may be logged."""
+        lines = [line.strip() for line in self.shown(text).splitlines() if line.strip()]
+        return lines[-1][:300] if lines else ""
 
     def install_cert(self, key_file, cert_file):
         """
@@ -110,11 +130,12 @@ class APCUpdater:
                 check=False,
             )
 
-            # Log output
+            # The tool's full output only with --debug, and never the password or
+            # key material.
             if result.stdout:
-                self.logger.info("apc-p15-tool output:\n%s", result.stdout)
+                self.logger.debug("apc-p15-tool output:\n%s", self.shown(result.stdout))
             if result.stderr:
-                self.logger.warning("apc-p15-tool stderr:\n%s", result.stderr)
+                self.logger.debug("apc-p15-tool stderr:\n%s", self.shown(result.stderr))
 
             # Check if certificate was installed successfully
             # The tool may return non-zero if verification fails, but install can still succeed
@@ -131,6 +152,9 @@ class APCUpdater:
                 self.logger.error(
                     "apc-p15-tool failed with return code %s", result.returncode
                 )
+                said = self.last_line(result.stderr) or self.last_line(result.stdout)
+                if said:
+                    self.logger.error("apc-p15-tool's last line: %s", said)
                 return False
 
             self.logger.info("✅ Certificate installed successfully!")
@@ -142,7 +166,7 @@ class APCUpdater:
             )
             return False
         except Exception as e:  # pylint: disable=broad-exception-caught
-            self.logger.error("Failed to execute apc-p15-tool: %s", e)
+            self.logger.error("Failed to execute apc-p15-tool: %s", self.shown(str(e)))
             return False
 
 
