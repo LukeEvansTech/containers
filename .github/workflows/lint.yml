@@ -22,3 +22,21 @@ jobs:
       # introduced this workflow (verified locally with hadolint/actionlint/zizmor),
       # so there is nothing to soft-launch around.
       soft-launch: false
+  names:
+    name: Registry namespace spelling
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for the account name with a letter missing or doubled
+        run: |
+          # One letter of each name is in brackets, so that this file passes its own check.
+          if git grep -n -i -e 'luk[e]vanstech' -e 'luk[e]eevanstech'; then
+            echo "::error::A tracked file misspells the registry account name."
+            exit 1
+          fi
