@@ -116,8 +116,13 @@ class APCUpdater:
         if self.debug:
             cmd.append("--debug")
 
+        # Built from the parts that may be logged, not from cmd: cmd holds the password.
         self.logger.debug(
-            "Executing command: %s [credentials hidden]", " ".join(cmd[:7])
+            "Executing command: %s install --keyfile %s --certfile %s --hostname"
+            " [credentials hidden]",
+            self.apc_tool_path,
+            key_file,
+            cert_file,
         )
 
         try:
