@@ -29,7 +29,9 @@ if [ "$app" = onyx-deployer ]; then
         "subjectKeyIdentifier=hash" >"$work/ca.ext"
     printf '%s\n' "subjectAltName=DNS:device" "subjectKeyIdentifier=hash" \
         "authorityKeyIdentifier=keyid" >"$work/device.ext"
-    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=Smoke Test CA" -keyout "$work/ca.key" 2>/dev/null |
+    # The key first, in its own step: both ends of the pipe read it.
+    openssl genrsa -out "$work/ca.key" 2048 2>/dev/null
+    openssl req -new -key "$work/ca.key" -subj "/CN=Smoke Test CA" |
         openssl x509 -req -days 30 -signkey "$work/ca.key" -extfile "$work/ca.ext" \
             -out "$work/certs/ca.pem" 2>/dev/null
     for name in old new; do
