@@ -62,9 +62,26 @@ class APCUpdater:
     def shown(self, text):
         """The tool's output as it may be logged: without the password, a key or
         certificate block, or a long run of base64 or hex."""
+        # Mask the union of matches. Replacing one first can break a delimiter
+        # or split a long run into two short ones.
+        spans = [
+            m.span()
+            for pattern in (PEM_BLOCK, LONG_RUN)
+            for m in pattern.finditer(text)
+        ]
         if self.password:
-            text = text.replace(self.password, HIDDEN)
-        return LONG_RUN.sub(HIDDEN, PEM_BLOCK.sub(HIDDEN, text))
+            start = text.find(self.password)
+            while start >= 0:
+                spans.append((start, start + len(self.password)))
+                start = text.find(self.password, start + 1)
+
+        parts = []
+        end = 0
+        for start, stop in sorted(spans):
+            if start >= end:
+                parts.extend((text[end:start], HIDDEN))
+            end = max(end, stop)
+        return "".join(parts) + text[end:]
 
     def last_line(self, text):
         """The last line the tool printed, as it may be logged."""
