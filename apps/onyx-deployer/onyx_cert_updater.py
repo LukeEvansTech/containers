@@ -8,10 +8,13 @@ Supports importing external certificates and setting them as the HTTPS certifica
 """
 
 import argparse
+import hashlib
+import http.client
 import http.cookiejar
 import json
 import logging
 import os
+import re
 import ssl
 import sys
 import urllib.error
@@ -23,12 +26,34 @@ REQUEST_TIMEOUT = 30
 
 
 class PostRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Custom redirect handler that preserves POST data on redirects"""
+    """Custom redirect handler that preserves POST data on redirects to the same host"""
+
+    @staticmethod
+    def origin(url):
+        """
+        Split off the part of a URL that must stay the same on a redirect
+        :param url: absolute URL
+        :return: tuple of scheme, host name and port
+        """
+        parts = urllib.parse.urlsplit(url)
+        return parts.scheme, parts.hostname, parts.port or 443
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         """
-        Override to preserve POST method and data on redirect
+        Override to preserve POST method and data on redirect, and to follow a redirect
+        only over https to the host and port of the request
         """
+        target = self.origin(newurl)
+        if target[0] != "https" or target != self.origin(req.full_url):
+            parts = urllib.parse.urlsplit(newurl)
+            raise urllib.error.HTTPError(
+                newurl,
+                code,
+                f"redirect to {parts.scheme}://{parts.netloc} not followed, "
+                "it is not https on the same host and port",
+                headers,
+                fp,
+            )
         new_req = urllib.request.Request(
             newurl,
             data=req.data,
@@ -38,10 +63,61 @@ class PostRedirectHandler(urllib.request.HTTPRedirectHandler):
         return new_req
 
 
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that checks the certificate's fingerprint before it sends anything"""
+
+    def __init__(self, host, fingerprints, **kwargs):
+        super().__init__(host, **kwargs)
+        self.fingerprints = fingerprints
+
+    def connect(self):
+        """
+        Connect, then compare the SHA-256 of the DER certificate. http.client sends the
+        request line, the headers and the body only after this returns
+        """
+        super().connect()
+        certificate = self.sock.getpeercert(binary_form=True) or b""
+        seen = hashlib.sha256(certificate).hexdigest()
+        if seen not in self.fingerprints:
+            self.close()
+            raise OSError(f"certificate fingerprint {seen} is not the expected one")
+
+
+class PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS handler that opens each connection as a PinnedHTTPSConnection"""
+
+    def __init__(self, context, fingerprints):
+        super().__init__(context=context)
+        self.context = context
+        self.fingerprints = fingerprints
+
+    def https_open(self, req):
+        """Open one connection for one request"""
+        return self.do_open(
+            PinnedHTTPSConnection,
+            req,
+            context=self.context,
+            fingerprints=self.fingerprints,
+        )
+
+
 class OnyxCertUpdater:
     """Certificate updater for NVIDIA Onyx switches via JSON API"""
 
-    def __init__(self, hostname, username, password, debug=False):
+    def __init__(
+        self,
+        hostname,
+        username,
+        password,
+        debug=False,
+        fingerprint=None,
+        ca_file=None,
+    ):
+        """
+        :param fingerprint: SHA-256 of the switch's certificate, 64 lower-case hex digits
+        :param ca_file: PEM file to verify the switch's certificate and host name against.
+            Raises OSError when it cannot be read or holds no certificate
+        """
         self.hostname = hostname
         self.username = username
         self.password = password
@@ -54,15 +130,24 @@ class OnyxCertUpdater:
         )
         self.logger = logging.getLogger("OnyxCertUpdater")
 
-        # Create SSL context that ignores certificate verification
-        self.ssl_context = ssl.create_default_context()
-        self.ssl_context.check_hostname = False
-        self.ssl_context.verify_mode = ssl.CERT_NONE
+        # With a CA file the context verifies the chain and the host name. Without one it
+        # verifies neither, and a fingerprint is compared by PinnedHTTPSConnection
+        self.ssl_context = ssl.create_default_context(cafile=ca_file)
+        if ca_file is None:
+            self.ssl_context.check_hostname = False
+            self.ssl_context.verify_mode = ssl.CERT_NONE
+
+        self.fingerprints = set()
+        if fingerprint is None:
+            https_handler = urllib.request.HTTPSHandler(context=self.ssl_context)
+        else:
+            self.fingerprints.add(fingerprint)
+            https_handler = PinnedHTTPSHandler(self.ssl_context, self.fingerprints)
 
         # Setup cookie handling for session management
         self.cookie_jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=self.ssl_context),
+            https_handler,
             urllib.request.HTTPCookieProcessor(self.cookie_jar),
             PostRedirectHandler(),
         )
@@ -315,6 +400,26 @@ def read_pem_file(filepath):
         return f.read().strip()
 
 
+def sha256_fingerprint(text):
+    """Read a SHA-256 fingerprint argument: 64 hex digits, colons and case ignored"""
+    value = text.replace(":", "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise argparse.ArgumentTypeError(
+            "must be a SHA-256 fingerprint of 64 hex digits, with or without colons"
+        )
+    return value
+
+
+def pem_fingerprint(pem):
+    """Return the SHA-256 fingerprint of the first certificate in a PEM text, or None"""
+    block = re.search(
+        r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", pem, re.DOTALL
+    )
+    if not block:
+        return None
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(block[0])).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Update NVIDIA Onyx switch SSL certificate via JSON API"
@@ -337,6 +442,26 @@ def main():
     parser.add_argument(
         "--cert-file", required=True, help="X.509 Certificate filename (PEM format)"
     )
+    check = parser.add_mutually_exclusive_group()
+    check.add_argument(
+        "--fingerprint",
+        type=sha256_fingerprint,
+        metavar="HEX",
+        help="SHA-256 fingerprint of the certificate the switch serves now, with or "
+        "without colons. For the first deployment: it changes with every renewal",
+    )
+    check.add_argument(
+        "--ca-file",
+        metavar="PATH",
+        help="PEM file with the CA to verify the switch's certificate against. "
+        "--hostname must be a name in that certificate. For renewals",
+    )
+    check.add_argument(
+        "--insecure",
+        action="store_true",
+        help="Do not check the switch's certificate. This is also what happens without "
+        "any of the three options, but a later version will require one of them",
+    )
     parser.add_argument(
         "--force-update",
         action="store_true",
@@ -358,13 +483,39 @@ def main():
         print(f"ERROR: --cert-file '{args.cert_file}' doesn't exist!")
         sys.exit(2)
 
+    if args.ca_file is not None and not os.path.isfile(args.ca_file):
+        print(f"ERROR: --ca-file '{args.ca_file}' doesn't exist!")
+        sys.exit(2)
+
+    # The switch serves the new certificate as soon as it is set, so with --fingerprint
+    # the connections after that step need the fingerprint of the new certificate
+    new_fingerprint = None
+    if args.fingerprint is not None:
+        new_fingerprint = pem_fingerprint(read_pem_file(args.cert_file))
+        if new_fingerprint is None:
+            print(f"ERROR: --cert-file '{args.cert_file}' holds no PEM certificate!")
+            sys.exit(2)
+
     # Create updater
-    updater = OnyxCertUpdater(
-        hostname=args.hostname,
-        username=args.username,
-        password=args.password,
-        debug=args.debug,
-    )
+    try:
+        updater = OnyxCertUpdater(
+            hostname=args.hostname,
+            username=args.username,
+            password=args.password,
+            debug=args.debug,
+            fingerprint=args.fingerprint,
+            ca_file=args.ca_file,
+        )
+    except OSError as e:
+        print(f"ERROR: Cannot use --ca-file '{args.ca_file}': {e}")
+        sys.exit(2)
+
+    # Logged, not printed, so that it also appears with --quiet
+    if args.fingerprint is None and args.ca_file is None and not args.insecure:
+        updater.logger.warning(
+            "The switch's certificate is not checked. A later version will require one of"
+            " --fingerprint, --ca-file or --insecure"
+        )
 
     # Login
     if not updater.login():
@@ -412,6 +563,8 @@ def main():
     if not updater.set_https_certificate(args.cert_name):
         print("ERROR: Failed to set HTTPS certificate!")
         sys.exit(2)
+    if new_fingerprint is not None:
+        updater.fingerprints.add(new_fingerprint)
 
     # Save configuration
     if not args.no_save and not updater.save_config():

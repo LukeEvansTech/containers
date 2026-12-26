@@ -23,13 +23,29 @@ for name in old new; do
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$name.example.com" \
         -keyout "$work/certs/$name.key" -out "$work/certs/$name.pem" 2>/dev/null
 done
+if [ "$app" = onyx-deployer ]; then
+    # Issue both certificates from one CA, for the name the deployer connects to.
+    printf '%s\n' "basicConstraints=critical,CA:TRUE" "keyUsage=critical,keyCertSign,cRLSign" \
+        "subjectKeyIdentifier=hash" >"$work/ca.ext"
+    printf '%s\n' "subjectAltName=DNS:device" "subjectKeyIdentifier=hash" \
+        "authorityKeyIdentifier=keyid" >"$work/device.ext"
+    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=Smoke Test CA" -keyout "$work/ca.key" 2>/dev/null |
+        openssl x509 -req -days 30 -signkey "$work/ca.key" -extfile "$work/ca.ext" \
+            -out "$work/certs/ca.pem" 2>/dev/null
+    for name in old new; do
+        openssl req -new -key "$work/certs/$name.key" -subj "/CN=$name.example.com" |
+            openssl x509 -req -days 30 -CA "$work/certs/ca.pem" -CAkey "$work/ca.key" -CAcreateserial \
+                -CAserial "$work/ca.srl" -extfile "$work/device.ext" -out "$work/certs/$name.pem" 2>/dev/null
+        cat "$work/certs/ca.pem" >>"$work/certs/$name.pem"
+    done
+fi
 ssh-keygen -q -t rsa -b 2048 -N "" -f "$work/certs/ssh_host"
 # The deployers run as nobody and read these through a bind mount.
 chmod -R a+rX "$work/certs"
 chmod a+r "$work/certs"/*
 
 docker network create "$net" >/dev/null
-docker run -d --name "$net" --network "$net" --network-alias device \
+docker run -d --name "$net" --network "$net" --network-alias device --network-alias elsewhere \
     -v "$here:/smoke:ro" -v "$work/certs:/certs:ro" -v "$work/state:/state" \
     python:3.14-slim sh -c "pip install -q -r /smoke/requirements.txt && exec python -u /smoke/$app.py" >/dev/null
 for _ in $(seq 60); do
@@ -65,6 +81,42 @@ deploy() {
     docker run --rm --platform linux/amd64 --network "$net" -v "$work/certs:/certs:ro" "$image" "${cmd[@]}" "$@"
 }
 
+fingerprint() {
+    openssl x509 -noout -fingerprint -sha256 -in "$work/certs/$1.pem" | cut -d= -f2
+}
+
+# Run the Onyx deployer and expect exit 2, a text in its output and a number of requests at the stub.
+refused() {
+    local text=$1 requests=$2
+    shift 2
+    local status=0 before after
+    before=$(wc -l <"$work/state/requests")
+    deploy secret "$@" >"$work/case.log" 2>&1 || status=$?
+    after=$(wc -l <"$work/state/requests")
+    if [ "$status" -ne 2 ] || [ "$((after - before))" -ne "$requests" ] ||
+        ! grep -qF -e "$text" "$work/case.log"; then
+        cat "$work/case.log" "$work/state/requests" >&2
+        echo "FAIL: exit $status and $((after - before)) requests, expected exit 2, $requests and: $text" >&2
+        exit 1
+    fi
+}
+
+# Run the Onyx deployer and expect a saved certificate, no error, and a number of notices.
+accepted() {
+    local notices=$1
+    shift
+    local status=0 seen
+    rm -f "$work/state/active.pem"
+    deploy secret --quiet "$@" >"$work/case.log" 2>&1 || status=$?
+    seen=$(grep -cF "A later version will require one of" "$work/case.log" || true)
+    if [ "$status" -ne 0 ] || [ ! -e "$work/state/active.pem" ] || [ "$seen" -ne "$notices" ] ||
+        grep -q -e "ERROR" -e "WARNING: " "$work/case.log"; then
+        cat "$work/case.log" >&2
+        echo "FAIL: exit $status and $seen notices, expected a deployment and $notices" >&2
+        exit 1
+    fi
+}
+
 echo "== wrong password: must fail and change nothing"
 status=0
 deploy wrong || status=$?
@@ -88,6 +140,36 @@ if [ "$app" = onyx-deployer ]; then
         echo "FAIL: exit $status with a rejected key import" >&2
         exit 1
     fi
+
+    echo "== certificate check fails: must stop before the stub gets a request"
+    refused "is not the expected one" 0 --fingerprint "$(fingerprint new)"
+    # The CA bundle of the image, which the README names. It does not hold the test CA.
+    refused "certificate verify failed" 0 --ca-file /etc/ssl/certs/ca-certificates.crt
+    refused "certificate is not valid for" 0 --ca-file /certs/ca.pem --hostname elsewhere
+
+    echo "== unusable options: must stop before the stub gets a request"
+    refused "64 hex digits" 0 --fingerprint "$(fingerprint old | cut -c 2-)"
+    refused "64 hex digits" 0 --fingerprint ""
+    refused "doesn't exist" 0 --ca-file /certs/missing.pem
+    refused "doesn't exist" 0 --ca-file ""
+    refused "Cannot use --ca-file" 0 --ca-file /certs/old.key
+    refused "not allowed with argument" 0 --insecure --ca-file /certs/ca.pem
+    refused "not allowed with argument" 0 --insecure --fingerprint "$(fingerprint old)"
+    refused "not allowed with argument" 0 --ca-file /certs/ca.pem --fingerprint "$(fingerprint old)"
+
+    echo "== redirect to another host, port or scheme: only the first request may arrive"
+    for target in https://elsewhere https://device:8443 http://device; do
+        refused "redirect to $target not followed" 1 --insecure --username "$target"
+    done
+
+    # The stub redirects each command from json-login to internal-json-login, and serves the
+    # new certificate once it is set. So each of these also covers the redirect and the change.
+    echo "== certificate check passes, or none is asked for: must deploy"
+    accepted 0 --fingerprint "$(fingerprint old)"
+    accepted 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
+    accepted 0 --ca-file /certs/ca.pem
+    accepted 0 --insecure
+    accepted 1
 fi
 
 echo "== right password: the device must end up serving the new certificate"

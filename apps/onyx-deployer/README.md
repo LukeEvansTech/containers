@@ -83,7 +83,8 @@ docker run --rm \
   --password '<your password>' \
   --cert-file /certs/fullchain.pem \
   --key-file /certs/privkey.pem \
-  --cert-name custom-cert
+  --cert-name custom-cert \
+  --fingerprint '<SHA-256 fingerprint>'
 ```
 
 Or test with the Python script directly:
@@ -95,8 +96,39 @@ python3 onyx_cert_updater.py \
   --password 'your-password' \
   --cert-file /path/to/cert.pem \
   --key-file /path/to/key.pem \
-  --cert-name custom-cert
+  --cert-name custom-cert \
+  --fingerprint '<SHA-256 fingerprint>'
 ```
+
+## Checking the Switch's Certificate
+
+Give one of these options. The check runs on every connection, before the request is sent.
+
+| Option              | Check                                                                               | Use it for                                 |
+| ------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------ |
+| `--ca-file PATH`    | The certificate is issued by a CA in this PEM file and is valid for `--hostname`    | Renewals                                   |
+| `--fingerprint HEX` | The certificate has this SHA-256 fingerprint: 64 hex digits, with or without colons | The first deployment, self-signed switches |
+| `--insecure`        | None                                                                                | A switch that cannot use the other two     |
+
+The options exclude each other. Without any of them the certificate is not checked, and the log
+has a notice, also with `--quiet`: a later version will require one of the three.
+
+**Renewals:** the deployer replaces the switch's certificate, so a fingerprint is only right until
+the next renewal. Use `--ca-file` with the switch's hostname. Set `--hostname` to a name in the
+certificate, not to an IP address that is missing from it. For a certificate from a public CA, the
+image has a CA bundle at `/etc/ssl/certs/ca-certificates.crt`.
+
+**First deployment:** read the fingerprint of the certificate that the switch serves now, over a
+connection you trust:
+
+```bash
+openssl s_client -connect switch.example.com:443 </dev/null 2>/dev/null |
+  openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+```
+
+The deployer connects again after it sets the new certificate, to save the configuration and to
+read the result. With `--fingerprint`, those connections accept the given fingerprint or that of the
+first certificate in `--cert-file`. With `--ca-file`, the new certificate must pass the same check.
 
 ## How It Works
 
@@ -127,7 +159,9 @@ write memory
 
 - Runs as non-root user (UID 65534)
 - No certificate data persisted to disk
-- SSL certificate verification disabled for switch connections (required for self-signed certs)
+- The switch's certificate is checked with `--ca-file` or `--fingerprint`, and not with `--insecure`
+  (see [Checking the Switch's Certificate](#checking-the-switchs-certificate))
+- Redirects are followed only over HTTPS to the same host and port
 - Credentials passed via environment variables only
 
 ## Troubleshooting
@@ -154,6 +188,13 @@ write memory
 - The JSON API redirects from `json-login` to `internal-json-login`
 - If using cURL, ensure `-L` flag is used to follow redirects
 - Session cookie must be preserved across requests
+
+### Certificate Check Failures
+
+- `is not the expected one`: the switch serves another certificate than the one `--fingerprint` names
+- `certificate verify failed`: no CA in `--ca-file` issued the certificate, or `--hostname` is not in it
+- `redirect to ... not followed`: the switch redirects to another name, port or scheme. Set `--hostname`
+  to the name in the message if that is the switch
 
 ## Credits
 

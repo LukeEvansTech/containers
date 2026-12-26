@@ -3,6 +3,7 @@
 import json
 import re
 import ssl
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -10,6 +11,14 @@ from urllib.parse import parse_qs, urlparse
 STATE = Path("/state")
 certs: dict[str, dict[str, str]] = {}
 web = {"name": "system-self-signed"}
+
+
+def serve(cert, key):
+    """Serve this certificate on every connection from now on, as the switch does."""
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", encoding="utf-8") as pem:
+        pem.write(f"{cert}\n{key}\n")
+        pem.flush()
+        context.load_cert_chain(pem.name)
 
 
 def run(cmd):
@@ -35,6 +44,7 @@ def run(cmd):
     use = re.fullmatch(r"web https certificate name (\S+)", cmd)
     if use and len(certs.get(use[1], {})) == 2:
         web["name"] = use[1]
+        serve(certs[use[1]]["public-cert"], certs[use[1]]["private-key"])
         return []
     if cmd == "write memory" and web["name"] in certs:
         (STATE / "active.pem").write_text(
@@ -60,7 +70,13 @@ class Switch(BaseHTTPRequestHandler):
         """Log in, redirect as the switch does, or run a command."""
         body = self.rfile.read(int(self.headers["Content-Length"]))
         action = parse_qs(urlparse(self.path).query)["action"][0]
-        if action == "login":
+        with (STATE / "requests").open("a", encoding="utf-8") as log:
+            log.write(f"{self.headers['Host']} {action} {len(body)} bytes\n")
+        user = parse_qs(body.decode()).get("f_user_id", [""])[0]
+        if action == "login" and "://" in user:
+            # The test picks the target of a redirect with the user name.
+            self.reply(302, Location=f"{user}/admin/launch?action=login")
+        elif action == "login":
             ok = parse_qs(body.decode()) == {
                 "f_user_id": ["admin"],
                 "f_password": ["secret"],
@@ -86,5 +102,6 @@ context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
 context.minimum_version = ssl.TLSVersion.TLSv1_2
 context.load_cert_chain("/certs/old.pem", "/certs/old.key")
 server.socket = context.wrap_socket(server.socket, server_side=True)
+(STATE / "requests").touch()
 (STATE / "ready").touch()
 server.serve_forever()
