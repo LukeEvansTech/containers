@@ -511,7 +511,11 @@ def main():
         sys.exit(2)
 
     # Logged, not printed, so that it also appears with --quiet
-    if args.fingerprint is None and args.ca_file is None and not args.insecure:
+    if args.insecure:
+        updater.logger.warning(
+            "--insecure selected. The switch's certificate is not checked."
+        )
+    elif args.fingerprint is None and args.ca_file is None:
         updater.logger.warning(
             "The switch's certificate is not checked. A later version will require one of"
             " --fingerprint, --ca-file or --insecure"

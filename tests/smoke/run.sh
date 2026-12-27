@@ -105,18 +105,20 @@ refused() {
     fi
 }
 
-# Run the Onyx deployer and expect a saved certificate, no error, and a number of notices.
+# Run the Onyx deployer and expect a saved certificate, no error, and the expected notices.
 accepted() {
-    local notices=$1
-    shift
-    local status=0 seen
+    local notices=$1 warnings=$2
+    shift 2
+    local status=0 seen explicit
     rm -f "$work/state/active.pem"
     deploy secret --quiet "$@" >"$work/case.log" 2>&1 || status=$?
     seen=$(grep -cF "A later version will require one of" "$work/case.log" || true)
-    if [ "$status" -ne 0 ] || [ ! -e "$work/state/active.pem" ] || [ "$seen" -ne "$notices" ] ||
+    explicit=$(grep -cF -e "WARNING - --insecure selected" "$work/case.log" || true)
+    if [ "$status" -ne 0 ] || [ ! -e "$work/state/active.pem" ] ||
+        [ "$seen" -ne "$notices" ] || [ "$explicit" -ne "$warnings" ] ||
         grep -q -e "ERROR" -e "WARNING: " "$work/case.log"; then
         cat "$work/case.log" >&2
-        echo "FAIL: exit $status and $seen notices, expected a deployment and $notices" >&2
+        echo "FAIL: exit $status, notices $seen/$notices, explicit warnings $explicit/$warnings" >&2
         exit 1
     fi
 }
@@ -169,11 +171,11 @@ if [ "$app" = onyx-deployer ]; then
     # The stub redirects each command from json-login to internal-json-login, and serves the
     # new certificate once it is set. So each of these also covers the redirect and the change.
     echo "== certificate check passes, or none is asked for: must deploy"
-    accepted 0 --fingerprint "$(fingerprint old)"
-    accepted 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
-    accepted 0 --ca-file /certs/ca.pem
-    accepted 0 --insecure
-    accepted 1
+    accepted 0 0 --fingerprint "$(fingerprint old)"
+    accepted 0 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
+    accepted 0 0 --ca-file /certs/ca.pem
+    accepted 0 1 --insecure
+    accepted 1 0
 fi
 
 echo "== right password: the device must end up serving the new certificate"
