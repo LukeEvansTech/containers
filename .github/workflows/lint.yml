@@ -39,4 +39,10 @@ jobs:
           if git grep -n -i -e 'luk[e]vanstech' -e 'luk[e]eevanstech'; then
             echo "::error::A tracked file misspells the registry account name."
             exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo "::error::Registry namespace scan failed."
+              exit "$status"
+            fi
           fi
