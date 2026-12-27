@@ -31,11 +31,11 @@ By default, packages are private. To make them public:
 
 ### Automatic Builds
 
-The workflow triggers automatically when you:
+The build workflow handles these events.
 
 - **Push to main** - Builds and pushes changed apps with `latest` tag
 - **Open a PR** - Builds (but doesn't push) for testing
-- **Push tags** - Creates versioned releases (e.g., `v1.0.0`)
+- **Manual run** - Builds the selected app or detects changed apps
 
 ### Change Detection
 
@@ -43,9 +43,9 @@ The workflow only builds apps that have changed:
 
 ```text
 apps/
-├── supermicro-ipmi-cert/   # Changed → builds
-├── brother-printer-cert/   # No changes → skips
-└── apc-cert/               # No changes → skips
+├── onyx-deployer/      # Changed → builds
+├── brother-deployer/   # No changes → skips
+└── apc-deployer/       # No changes → skips
 ```
 
 ### Manual Builds
@@ -54,7 +54,7 @@ Trigger builds manually from GitHub Actions:
 
 1. Go to: <https://github.com/LukeEvansTech/containers/actions/workflows/build-and-push.yaml>
 2. Click **Run workflow**
-3. Optionally specify which app to build (or leave empty for all)
+3. Optionally specify which app to build (or leave empty for changed apps)
 
 ## Using Built Containers
 
@@ -66,18 +66,20 @@ kind: Pod
 metadata:
   name: cert-deploy
 spec:
+  restartPolicy: Never
   containers:
     - name: deploy
-      image: ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest
+      image: ghcr.io/lukeevanstech/onyx-deployer:latest
+      args: ["--help"]
       # Or pin to digest for immutability:
-      # image: ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest@sha256:abc123...
+      # image: ghcr.io/lukeevanstech/onyx-deployer:latest@sha256:abc123...
 ```
 
 ### In Docker
 
 ```bash
-docker pull ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest
-docker run ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest
+docker pull ghcr.io/lukeevanstech/onyx-deployer:latest
+docker run --rm ghcr.io/lukeevanstech/onyx-deployer:latest --help
 ```
 
 ### With Docker Compose
@@ -85,7 +87,8 @@ docker run ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest
 ```yaml
 services:
   cert-deploy:
-    image: ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest
+    image: ghcr.io/lukeevanstech/onyx-deployer:latest
+    command: ["--help"]
 ```
 
 ## Local Development
@@ -103,41 +106,30 @@ echo $GITHUB_TOKEN | docker login ghcr.io -u lukeevanstech --password-stdin
 ### Build Locally
 
 ```bash
-cd apps/supermicro-ipmi-cert
-docker build -t ghcr.io/lukeevanstech/supermicro-ipmi-cert:dev .
+cd apps/onyx-deployer
+docker build --platform linux/amd64 -t ghcr.io/lukeevanstech/onyx-deployer:dev .
 ```
 
 ### Push Manually (if needed)
 
+Use a token with `write:packages` and access to the package for a manual push.
+
 ```bash
-docker push ghcr.io/lukeevanstech/supermicro-ipmi-cert:dev
+docker push ghcr.io/lukeevanstech/onyx-deployer:dev
 ```
 
 ## Image Tags
 
-The workflow creates these tags automatically:
-
-| Tag           | When               | Example                                                   |
-| ------------- | ------------------ | --------------------------------------------------------- |
-| `latest`      | Every push to main | `ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest`       |
-| `main-<sha>`  | Every push to main | `ghcr.io/lukeevanstech/supermicro-ipmi-cert:main-abc1234` |
-| `pr-<number>` | Pull requests      | `ghcr.io/lukeevanstech/supermicro-ipmi-cert:pr-42`        |
-| SemVer        | Git tags           | `ghcr.io/lukeevanstech/supermicro-ipmi-cert:1.0.0`        |
+A build on `main` publishes `latest`, `main-<sha>` and the exact value of the app's
+`VERSION` file when present. A manual build on another branch uses that branch's
+name for the SHA tag and can also publish the app version. Pull requests build
+locally with a `pr-<number>` tag and publish nothing.
 
 ## Features
 
-### Multi-Architecture Builds
+### Architecture
 
-Images are built for:
-
-- ✅ `linux/amd64` (x86_64)
-- ✅ `linux/arm64` (ARM64/Apple Silicon)
-
-Docker automatically pulls the correct architecture for your platform.
-
-### Build Caching
-
-GitHub Actions caches layers between builds for faster CI/CD.
+The publishing workflow builds for `linux/amd64` with layer caching disabled.
 
 ### Attestations
 
@@ -176,23 +168,12 @@ To force a build:
 
 - Use manual workflow dispatch
 - Modify a file in the app directory
-- Push an empty commit: `git commit --allow-empty -m "Trigger build"`
 
 ## Advanced: Creating Releases
 
-To create a versioned release:
-
-```bash
-# Tag the commit
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-This creates:
-
-- `ghcr.io/lukeevanstech/supermicro-ipmi-cert:1.0.0`
-- `ghcr.io/lukeevanstech/supermicro-ipmi-cert:1.0`
-- `ghcr.io/lukeevanstech/supermicro-ipmi-cert:latest`
+Change `apps/onyx-deployer/VERSION` in the same pull request as the app update.
+When it merges to `main`, check the build summary for the version tag and image digest.
+A later build with the same version can move that tag. Pushing a Git tag alone skips this workflow.
 
 ## Monitoring Builds
 
