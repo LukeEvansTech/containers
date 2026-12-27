@@ -159,22 +159,28 @@ class APCUpdater:
             if result.stderr:
                 self.logger.debug("apc-p15-tool stderr:\n%s", self.shown(result.stderr))
 
-            # Check if certificate was installed successfully
-            # The tool may return non-zero if verification fails, but install can still succeed
-            if "apc p15 file installed" in result.stdout:
-                self.logger.info("✅ Certificate installed successfully!")
-                if "failed to dial webui for verification" in result.stderr:
-                    self.logger.warning(
-                        "⚠️  Web UI verification failed (this is OK - cert is installed)"
-                    )
-                return True
-
-            # If we didn't find the success message, check the return code
             if result.returncode != 0:
+                installed = "apc p15 file installed" in result.stdout
+                final_error = result.stderr.rstrip().rpartition("\n")[2]
+                if installed and "failed to dial webui for verification" in final_error:
+                    self.logger.warning(
+                        "Web UI verification failed to connect after installation"
+                    )
+                    return True
+
+                said = self.last_line(result.stderr) or self.last_line(result.stdout)
+                if installed:
+                    self.logger.error(
+                        "Certificate verification failed (return code %s). "
+                        "apc-p15-tool's last line: %s",
+                        result.returncode,
+                        said,
+                    )
+                    return False
+
                 self.logger.error(
                     "apc-p15-tool failed with return code %s", result.returncode
                 )
-                said = self.last_line(result.stderr) or self.last_line(result.stdout)
                 if said:
                     self.logger.error("apc-p15-tool's last line: %s", said)
                 return False
