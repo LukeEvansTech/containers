@@ -24,6 +24,8 @@ for name in old new; do
         -keyout "$work/certs/$name.key" -out "$work/certs/$name.pem" 2>/dev/null
 done
 if [ "$app" = onyx-deployer ]; then
+    # Keep a matching leaf and key outside the test CA for the final read checks.
+    cp "$work/certs/new.pem" "$work/certs/untrusted.pem"
     # Issue both certificates from one CA, for the name the deployer connects to.
     printf '%s\n' "basicConstraints=critical,CA:TRUE" "keyUsage=critical,keyCertSign,cRLSign" \
         "subjectKeyIdentifier=hash" >"$work/ca.ext"
@@ -178,4 +180,20 @@ echo "== right password: the device must end up serving the new certificate"
 deploy secret
 diff <(openssl x509 -noout -fingerprint -sha256 -in "$work/state/active.pem") \
     <(openssl x509 -noout -fingerprint -sha256 -in "$work/certs/new.pem")
+if [ "$app" = onyx-deployer ]; then
+    echo "== CA check after activation: an untrusted replacement must fail"
+    # Login and five redirected commands up through activation reach the stub.
+    for mode in save read; do
+        opts=()
+        if [ "$mode" = read ]; then opts+=(--no-save); fi
+        rm -f "$work/state/active.pem"
+        refused "certificate verify failed" 11 --ca-file /certs/ca.pem \
+            --cert-file /certs/untrusted.pem "${opts[@]}"
+        if [ -e "$work/state/active.pem" ] || grep -qF "Certificate updated successfully" "$work/case.log"; then
+            echo "FAIL: saved or reported an unverified replacement" >&2
+            exit 1
+        fi
+        accepted 0 --fingerprint "$(fingerprint untrusted)"
+    done
+fi
 echo "OK: $app"
