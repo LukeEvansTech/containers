@@ -147,6 +147,15 @@ if [ "$app" = onyx-deployer ]; then
         exit 1
     fi
 
+    echo "== key import with a nonstandard status or HTTP reason"
+    for name in structured reason; do
+        refused "Failed to import private key: no usable reply" 9 --debug --cert-name "$name"
+        if grep -qF "reply-marker" "$work/case.log"; then
+            echo "FAIL: unexpected reply details in the key import log" >&2
+            exit 1
+        fi
+    done
+
     echo "== certificate check fails: must stop before the stub gets a request"
     refused "is not the expected one" 0 --fingerprint "$(fingerprint new)"
     # The CA bundle of the image, which the README names. It does not hold the test CA.

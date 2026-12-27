@@ -244,10 +244,12 @@ class OnyxCertUpdater:
                     "Command failed: %s",
                     label or result.get("status_message", "Unknown error"),
                 )
+                if label and result.get("status") != "ERROR":
+                    return None
             return result
 
         except Exception as e:  # pylint: disable=broad-exception-caught
-            self.logger.error("Command execution error: %s", e)
+            self.logger.error("Command execution error: %s", label or e)
             return None
 
     def get_current_cert_info(self):

@@ -88,6 +88,15 @@ class Switch(BaseHTTPRequestHandler):
             self.reply(302, Location="/admin/launch?action=internal-json-login")
         else:
             cmd = json.loads(body)["cmd"]
+            if cmd.startswith("crypto certificate name reason private-key "):
+                self.send_response(409, "reply-marker")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if cmd.startswith("crypto certificate name structured private-key "):
+                answer = {"status": {"text": "reply-marker"}}
+                self.reply(200, json.dumps(answer).encode())
+                return
             data = run(cmd)
             answer = {"status": "OK", "status_message": "", "data": data}
             if data is None:
