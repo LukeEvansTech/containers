@@ -52,7 +52,8 @@ docker run --rm \
 
 Add `--debug` to see the tool's full output. The password, key and certificate blocks and long
 runs of base64 or hex are replaced with `[hidden]` in it. Without `--debug` the log holds the
-result and, when the tool fails, its return code and last line.
+installation result and the tool's return code. An installation can succeed even if the
+subsequent Web UI check fails.
 
 ### With Cert Warden
 
