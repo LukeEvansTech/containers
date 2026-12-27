@@ -83,11 +83,6 @@ class APCUpdater:
             end = max(end, stop)
         return "".join(parts) + text[end:]
 
-    def last_line(self, text):
-        """The last line the tool printed, as it may be logged."""
-        lines = [line.strip() for line in self.shown(text).splitlines() if line.strip()]
-        return lines[-1][:300] if lines else ""
-
     def install_cert(self, key_file, cert_file):
         """
         Install certificate to APC NMC using apc-p15-tool
@@ -152,32 +147,25 @@ class APCUpdater:
                 check=False,
             )
 
-            # The tool's full output only with --debug, and never the password or
-            # key material.
-            if result.stdout:
+            self.logger.info("apc-p15-tool return code: %s", result.returncode)
+            if self.debug and result.stdout:
                 self.logger.debug("apc-p15-tool output:\n%s", self.shown(result.stdout))
-            if result.stderr:
+            if self.debug and result.stderr:
                 self.logger.debug("apc-p15-tool stderr:\n%s", self.shown(result.stderr))
 
-            # Check if certificate was installed successfully
-            # The tool may return non-zero if verification fails, but install can still succeed
-            if "apc p15 file installed" in result.stdout:
-                self.logger.info("✅ Certificate installed successfully!")
-                if "failed to dial webui for verification" in result.stderr:
-                    self.logger.warning(
-                        "⚠️  Web UI verification failed (this is OK - cert is installed)"
-                    )
-                return True
-
-            # If we didn't find the success message, check the return code
             if result.returncode != 0:
-                self.logger.error(
-                    "apc-p15-tool failed with return code %s", result.returncode
+                if "apc p15 file installed" not in result.stdout:
+                    self.logger.error("Certificate installation failed")
+                    return False
+
+                # Only a final connection error can be ignored after installation.
+                final_error = result.stderr.rstrip().rpartition("\n")[2]
+                if "failed to dial webui for verification" not in final_error:
+                    self.logger.error("Certificate verification failed")
+                    return False
+                self.logger.warning(
+                    "Web UI verification failed to connect after installation"
                 )
-                said = self.last_line(result.stderr) or self.last_line(result.stdout)
-                if said:
-                    self.logger.error("apc-p15-tool's last line: %s", said)
-                return False
 
             self.logger.info("✅ Certificate installed successfully!")
             return True
@@ -188,7 +176,10 @@ class APCUpdater:
             )
             return False
         except Exception as e:  # pylint: disable=broad-exception-caught
-            self.logger.error("Failed to execute apc-p15-tool: %s", self.shown(str(e)))
+            self.logger.error("Failed to execute apc-p15-tool")
+            # Exception messages can include the command, with quoted arguments.
+            if self.debug:
+                self.logger.debug("Execution error: %s", type(e).__name__)
             return False
 
 

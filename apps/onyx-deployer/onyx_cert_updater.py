@@ -511,7 +511,11 @@ def main():
         sys.exit(2)
 
     # Logged, not printed, so that it also appears with --quiet
-    if args.fingerprint is None and args.ca_file is None and not args.insecure:
+    if args.insecure:
+        updater.logger.warning(
+            "--insecure selected. The switch's certificate is not checked."
+        )
+    elif args.fingerprint is None and args.ca_file is None:
         updater.logger.warning(
             "The switch's certificate is not checked. A later version will require one of"
             " --fingerprint, --ca-file or --insecure"
@@ -568,14 +572,16 @@ def main():
 
     # Save configuration
     if not args.no_save and not updater.save_config():
-        print("WARNING: Failed to save configuration!")
+        print("ERROR: Failed to save configuration!")
+        sys.exit(2)
+
+    new_info = updater.get_current_cert_info()
+    if not new_info or new_info.get("cert_name") != args.cert_name:
+        print("ERROR: Could not confirm the active HTTPS certificate!")
+        sys.exit(2)
 
     if not args.quiet:
         print("Certificate updated successfully!")
-
-    # Verify
-    new_info = updater.get_current_cert_info()
-    if new_info and not args.quiet:
         print(f"HTTPS certificate is now: {new_info.get('cert_name')}")
 
     sys.exit(0)
