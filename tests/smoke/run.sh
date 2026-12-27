@@ -195,7 +195,7 @@ if [ "$app" = onyx-deployer ]; then
             echo "FAIL: saved or reported an unverified replacement" >&2
             exit 1
         fi
-        accepted 0 --fingerprint "$(fingerprint untrusted)"
+        accepted 0 0 --fingerprint "$(fingerprint untrusted)"
     done
 fi
 echo "OK: $app"

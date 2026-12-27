@@ -87,13 +87,17 @@ class OutputTests(unittest.TestCase):
                     block = "-----BEGIN TEST-----\ncontents\n-----END TEST-----"
                     stdout = f"{message}\nWARNING detail-out\n{block}"
                     stderr = "detail-err BEGIN " + "x" * 70 + f"\n{detail}"
-                    run.return_value = subprocess.CompletedProcess([], code, stdout, stderr)
+                    run.return_value = subprocess.CompletedProcess(
+                        [], code, stdout, stderr
+                    )
                     with self.assertLogs(self.updater.logger, "DEBUG") as logged:
                         self.assertIs(self.updater.install_cert("key", "cert"), ok)
                     text = "\n".join(logged.output)
                     self.assertEqual(text.count("return code"), 1)
                     self.assertIn(f"return code: {code}", text)
-                    self.assertIn("installed successfully" if ok else "installation failed", text)
+                    self.assertIn(
+                        "installed successfully" if ok else "installation failed", text
+                    )
                     self.assertEqual("Web UI verification failed" in text, bool(detail))
                     for marker in ("detail-out", "detail-err", HIDDEN):
                         self.assertEqual(marker in text, debug)
