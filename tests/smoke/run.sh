@@ -177,6 +177,18 @@ if [ "$app" = onyx-deployer ]; then
         refused "redirect to $target not followed" 1 --insecure --username "$target"
     done
 
+    for target in https://redirect-marker@device https://redirect-marker@elsewhere 'test://device?note=redirect-marker'; do
+        case "$target" in
+        test:*) message="unsupported redirect scheme" ;;
+        *) message="redirect with user information refused" ;;
+        esac
+        refused "$message" 1 --insecure --username "$target"
+        if grep -qF "redirect-marker" "$work/case.log"; then
+            echo "FAIL: expected only the redirect diagnostic in the log" >&2
+            exit 1
+        fi
+    done
+
     # The stub redirects each command from json-login to internal-json-login, and serves the
     # new certificate once it is set. So each of these also covers the redirect and the change.
     echo "== certificate check passes, or none is asked for: must deploy"
