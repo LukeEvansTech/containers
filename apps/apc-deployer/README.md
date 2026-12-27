@@ -15,7 +15,11 @@ Container for deploying SSL certificates to APC Network Management Cards (NMC) v
 - Pre-installed kubectl for Kubernetes integration
 - Detailed logging and error reporting
 
-## Environment Variables
+## Standalone example inputs
+
+The example passes these four values to a shell in the container. It expands them
+into the arguments required by the Python script. Use `--insecure-cipher` only for
+a legacy device that needs it.
 
 | Variable              | Required | Description                                                                     |
 | --------------------- | -------- | ------------------------------------------------------------------------------- |
@@ -23,13 +27,14 @@ Container for deploying SSL certificates to APC Network Management Cards (NMC) v
 | `APC_USERNAME`        | Yes      | APC admin username                                                              |
 | `APC_PASSWORD`        | Yes      | APC admin password                                                              |
 | `APC_FINGERPRINT`     | Yes      | SSH host key fingerprint: SHA256 in base64 or hex, without the `SHA256:` prefix |
-| `APC_INSECURE_CIPHER` | No       | Set to `true` for legacy devices (default: `false`)                             |
-| `CERTIFICATE_PEM`     | Yes      | Certificate in PEM format                                                       |
-| `PRIVATE_KEY_PEM`     | Yes      | Private key in PEM format                                                       |
 
 ## Usage
 
 ### Standalone
+
+Place `cert.pem` and `key.pem` in a dedicated `certs` directory under the current
+directory. Allow the image user (UID 65534) to read both files. Set the connection
+values below for the device.
 
 ```bash
 docker run --rm \
@@ -37,17 +42,15 @@ docker run --rm \
   -e APC_USERNAME="apc" \
   -e APC_PASSWORD="password" \
   -e APC_FINGERPRINT="xxx..." \
-  -e CERTIFICATE_PEM="$(cat cert.pem)" \
-  -e PRIVATE_KEY_PEM="$(cat key.pem)" \
+  -v "$PWD/certs:/certs:ro" \
   ghcr.io/lukeevanstech/apc-deployer:latest \
-  python3 /app/scripts/apc_updater.py \
-    --hostname "${APC_HOSTNAME}" \
-    --username "${APC_USERNAME}" \
-    --password "${APC_PASSWORD}" \
-    --fingerprint "${APC_FINGERPRINT}" \
-    --cert-file /tmp/cert.pem \
-    --key-file /tmp/key.pem \
-    --apc-tool-path /usr/local/bin/apc-p15-tool
+  /bin/sh -c 'exec python3 /app/scripts/apc_updater.py \
+    --hostname "$APC_HOSTNAME" \
+    --username "$APC_USERNAME" \
+    --password "$APC_PASSWORD" \
+    --fingerprint "$APC_FINGERPRINT" \
+    --cert-file /certs/cert.pem \
+    --key-file /certs/key.pem'
 ```
 
 Add `--debug` to see the tool's full output. The password, key and certificate blocks and long
@@ -57,7 +60,8 @@ subsequent Web UI check fails.
 
 ### With Cert Warden
 
-This container is designed to be used with Cert Warden's post-processing feature. The certificate data is passed via environment variables automatically.
+A post-processing wrapper must write the PEM inputs to protected files and pass
+their mounted paths as shown above. The script reads certificate data from files.
 
 ### Kubernetes Job
 
