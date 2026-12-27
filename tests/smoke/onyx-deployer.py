@@ -32,6 +32,15 @@ def run(cmd):
             }
         ]
     if cmd == "show crypto certificate":
+        if web["name"] == "renewal":
+            validity = {"Expires": "2030/01/01 00:00:00"}
+            return [{"renewal": [{"Validity": [validity]}]}]
+        return []
+    if cmd == "no crypto certificate name renewal" and web["name"] == "renewal":
+        del certs["renewal"]
+        web["name"] = "system-self-signed"
+        context.load_cert_chain("/certs/fallback.pem", "/certs/old.key")
+        (STATE / "fallback").touch()
         return []
     part = re.fullmatch(
         r'crypto certificate name (\S+) (public-cert|private-key) pem "(.+)"', cmd, re.S

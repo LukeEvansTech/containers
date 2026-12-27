@@ -113,6 +113,11 @@ the next renewal. Use `--ca-file` with the switch's hostname. Set `--hostname` t
 certificate, not to an IP address that is missing from it. For a certificate from a public CA, the
 image has a CA bundle at `/etc/ssl/certs/ca-certificates.crt`.
 
+Use a different `--cert-name` from the active certificate for the first checked renewal.
+The updater deletes an existing certificate of the requested name before importing its
+replacement. If the switch changes to a fallback certificate at that point, the next
+connection must also trust that certificate or the update stops before import.
+
 **First deployment:** read the fingerprint of the certificate that the switch serves now, over a
 connection you trust:
 

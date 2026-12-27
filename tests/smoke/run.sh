@@ -36,6 +36,8 @@ if [ "$app" = onyx-deployer ]; then
     openssl req -new -key "$work/ca.key" -subj "/CN=Smoke Test CA" |
         openssl x509 -req -days 30 -signkey "$work/ca.key" -extfile "$work/ca.ext" \
             -out "$work/certs/ca.pem" 2>/dev/null
+    # Keep the initial self-signed leaf as the switch's fallback.
+    cp "$work/certs/old.pem" "$work/certs/fallback.pem"
     for name in old new; do
         openssl req -new -key "$work/certs/$name.key" -subj "/CN=$name.example.com" |
             openssl x509 -req -days 30 -CA "$work/certs/ca.pem" -CAkey "$work/ca.key" -CAcreateserial \
@@ -194,7 +196,21 @@ if [ "$app" = onyx-deployer ]; then
     echo "== certificate check passes, or none is asked for: must deploy"
     accepted 0 0 --fingerprint "$(fingerprint old)"
     accepted 0 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
-    accepted 0 0 --ca-file /certs/ca.pem
+    echo "== renewing the active name: stop on an untrusted fallback"
+    accepted 0 0 --ca-file /certs/ca.pem --cert-name renewal \
+        --cert-file /certs/old.pem --key-file /certs/old.key
+    rm "$work/state/active.pem"
+    # Login and three redirected commands through deletion, then no import.
+    refused "certificate verify failed" 7 --ca-file /certs/ca.pem --cert-name renewal --force-update
+    test -f "$work/state/fallback"
+    test ! -e "$work/state/active.pem"
+
+    echo "== using a different name: complete the CA-checked renewal"
+    accepted 0 0 --fingerprint "$(fingerprint fallback)" --cert-name renewal \
+        --cert-file /certs/old.pem --key-file /certs/old.key
+    rm "$work/state/fallback"
+    accepted 0 0 --ca-file /certs/ca.pem --cert-name replacement
+    test ! -e "$work/state/fallback"
     accepted 0 1 --insecure
     accepted 1 0
 fi
