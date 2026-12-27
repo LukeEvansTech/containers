@@ -16,36 +16,27 @@ docker build -t ghcr.io/lukeevanstech/onyx-deployer:latest .
 docker push ghcr.io/lukeevanstech/onyx-deployer:latest
 ```
 
-### 2. Configure in Cert Warden
+### 2. Prepare the post-processing wrapper
 
-In Cert Warden's certificate post-processing settings, configure the container with these environment variables:
+The image runs `python3 /app/onyx_cert_updater.py` and requires command-line arguments.
+Use a separate post-processing wrapper to translate Cert Warden inputs into files and arguments.
+The following names are examples for that wrapper. The image ignores these variables.
 
-| Variable            | Required    | Description                                         | Example               |
-| ------------------- | ----------- | --------------------------------------------------- | --------------------- |
-| `CERTIFICATE_PEM`   | Yes         | Certificate from Cert Warden                        | `{{CERTIFICATE_PEM}}` |
-| `PRIVATE_KEY_PEM`   | Yes         | Private key from Cert Warden                        | `{{PRIVATE_KEY_PEM}}` |
-| `ONYX_HOSTNAME`     | Yes         | Switch hostname or IP                               | `10.0.0.1`            |
-| `ONYX_USERNAME`     | Yes         | Admin username                                      | `admin`               |
-| `ONYX_PASSWORD`     | Conditional | Password (or use `ONYX_PASSWORD_ENV`)               | `<your password>`     |
-| `ONYX_PASSWORD_ENV` | Conditional | Name of env var containing password                 | `ONYX_SECRET`         |
-| `ONYX_CERT_NAME`    | No          | Certificate name on switch (default: `custom-cert`) | `my-cert`             |
-| `ONYX_NO_SAVE`      | No          | Skip saving config (default: false)                 | `false`               |
+| Variable          | Required | Description                                         | Example               |
+| ----------------- | -------- | --------------------------------------------------- | --------------------- |
+| `CERTIFICATE_PEM` | Yes      | Certificate from Cert Warden                        | `{{CERTIFICATE_PEM}}` |
+| `PRIVATE_KEY_PEM` | Yes      | Private key from Cert Warden                        | `{{PRIVATE_KEY_PEM}}` |
+| `ONYX_HOSTNAME`   | Yes      | Switch hostname or IP                               | `10.0.0.1`            |
+| `ONYX_USERNAME`   | Yes      | Admin username                                      | `admin`               |
+| `ONYX_PASSWORD`   | Yes      | Password supplied to the wrapper                    | `<your password>`     |
+| `ONYX_CERT_NAME`  | No       | Certificate name on switch (default: `custom-cert`) | `my-cert`             |
+| `ONYX_NO_SAVE`    | No       | Skip saving config (default: false)                 | `false`               |
 
-### 3. Example Cert Warden Configuration
+### 3. Launch the image from the wrapper
 
-```yaml
-# Post-processing binary configuration
-binary: /usr/local/bin/onyx-cert-updater
-
-# Environment variables
-environment_variables:
-  CERTIFICATE_PEM: "{{CERTIFICATE_PEM}}"
-  PRIVATE_KEY_PEM: "{{PRIVATE_KEY_PEM}}"
-  ONYX_HOSTNAME: "switch.example.com"
-  ONYX_USERNAME: "admin"
-  ONYX_PASSWORD_ENV: "ONYX_PASSWORD" # Fetch from Kubernetes secret
-  ONYX_CERT_NAME: "cert-warden-cert"
-```
+1. Write the two PEM values to separate files in a protected directory. Allow UID 65534 to read the files, mount the directory read-only at `/certs` and remove it after the run.
+2. Pass the switch settings as `--hostname`, `--username` and `--password` arguments. Pass the mounted paths as `--cert-file /certs/fullchain.pem` and `--key-file /certs/privkey.pem`.
+3. Pass `--cert-name` when set and add `--no-save` only when requested. Choose a certificate check as described below. The manual example shows the complete command.
 
 ### 4. Kubernetes Secret for Password
 
@@ -62,7 +53,7 @@ stringData:
   ONYX_PASSWORD: "your-secure-password"
 ```
 
-Reference in Cert Warden deployment:
+Reference the secret in the deployment that runs the wrapper.
 
 ```yaml
 envFrom:
@@ -119,6 +110,11 @@ the next renewal. Use `--ca-file` with the switch's hostname. Set `--hostname` t
 certificate, not to an IP address that is missing from it. For a certificate from a public CA, the
 image has a CA bundle at `/etc/ssl/certs/ca-certificates.crt`.
 
+Use a different `--cert-name` from the active certificate for the first checked renewal.
+The updater deletes an existing certificate of the requested name before importing its
+replacement. If the switch changes to a fallback certificate at that point, the next
+connection must also trust that certificate or the update stops before import.
+
 **First deployment:** read the fingerprint of the certificate that the switch serves now, over a
 connection you trust:
 
@@ -133,7 +129,7 @@ first certificate in `--cert-file`. With `--ca-file`, the new certificate must p
 
 ## How It Works
 
-1. Receives certificate data from Cert Warden via environment variables
+1. Reads the certificate and key from the paths given on the command line
 2. Authenticates to Onyx switch using form-based login (session cookie)
 3. Uses JSON API to import certificate and private key
 4. Sets the imported certificate as the HTTPS certificate
@@ -163,7 +159,7 @@ write memory
 - The switch's certificate is checked with `--ca-file` or `--fingerprint`, and not with `--insecure`
   (see [Checking the Switch's Certificate](#checking-the-switchs-certificate))
 - Redirects are followed only over HTTPS to the same host and port
-- Credentials passed via environment variables only
+- The wrapper passes credentials as arguments. Disable command tracing and restrict access to process details.
 
 ## Troubleshooting
 

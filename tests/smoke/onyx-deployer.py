@@ -32,6 +32,15 @@ def run(cmd):
             }
         ]
     if cmd == "show crypto certificate":
+        if web["name"] == "renewal":
+            validity = {"Expires": "2030/01/01 00:00:00"}
+            return [{"renewal": [{"Validity": [validity]}]}]
+        return []
+    if cmd == "no crypto certificate name renewal" and web["name"] == "renewal":
+        del certs["renewal"]
+        web["name"] = "system-self-signed"
+        context.load_cert_chain("/certs/fallback.pem", "/certs/old.key")
+        (STATE / "fallback").touch()
         return []
     part = re.fullmatch(
         r'crypto certificate name (\S+) (public-cert|private-key) pem "(.+)"', cmd, re.S
@@ -88,6 +97,15 @@ class Switch(BaseHTTPRequestHandler):
             self.reply(302, Location="/admin/launch?action=internal-json-login")
         else:
             cmd = json.loads(body)["cmd"]
+            if cmd.startswith("crypto certificate name reason private-key "):
+                self.send_response(409, "reply-marker")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if cmd.startswith("crypto certificate name structured private-key "):
+                answer = {"status": {"text": "reply-marker"}}
+                self.reply(200, json.dumps(answer).encode())
+                return
             data = run(cmd)
             answer = {"status": "OK", "status_message": "", "data": data}
             if data is None:

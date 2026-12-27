@@ -38,18 +38,52 @@ class PostRedirectHandler(urllib.request.HTTPRedirectHandler):
         parts = urllib.parse.urlsplit(url)
         return parts.scheme, parts.hostname, parts.port or 443
 
+    def http_error_302(self, req, fp, code, msg, headers):
+        """Check the location before urllib formats any redirect errors."""
+        location = headers.get("location", headers.get("uri", ""))
+        try:
+            parts = urllib.parse.urlsplit(location)
+        except ValueError:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "invalid redirect location", headers, fp
+            ) from None
+        if parts.username is not None:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                "redirect with user information refused",
+                headers,
+                fp,
+            )
+        # Use a fixed message for schemes outside urllib's redirect set.
+        if parts.scheme not in ("", "https", "http", "ftp"):
+            raise urllib.error.HTTPError(
+                req.full_url, code, "unsupported redirect scheme", headers, fp
+            )
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         """
         Override to preserve POST method and data on redirect, and to follow a redirect
         only over https to the host and port of the request
         """
         target = self.origin(newurl)
-        if target[0] != "https" or target != self.origin(req.full_url):
-            parts = urllib.parse.urlsplit(newurl)
+        parts = urllib.parse.urlsplit(newurl)
+        if (
+            parts.username is not None
+            or target[0] != "https"
+            or target != self.origin(req.full_url)
+        ):
+            host = parts.hostname or ""
+            if ":" in host:
+                host = f"[{host}]"
+            port = f":{parts.port}" if parts.port is not None else ""
             raise urllib.error.HTTPError(
-                newurl,
+                req.full_url,
                 code,
-                f"redirect to {parts.scheme}://{parts.netloc} not followed, "
+                f"redirect to {parts.scheme}://{host}{port} not followed, "
                 "it is not https on the same host and port",
                 headers,
                 fp,
@@ -244,10 +278,12 @@ class OnyxCertUpdater:
                     "Command failed: %s",
                     label or result.get("status_message", "Unknown error"),
                 )
+                if label and result.get("status") != "ERROR":
+                    return None
             return result
 
         except Exception as e:  # pylint: disable=broad-exception-caught
-            self.logger.error("Command execution error: %s", e)
+            self.logger.error("Command execution error: %s", label or e)
             return None
 
     def get_current_cert_info(self):

@@ -36,6 +36,8 @@ if [ "$app" = onyx-deployer ]; then
     openssl req -new -key "$work/ca.key" -subj "/CN=Smoke Test CA" |
         openssl x509 -req -days 30 -signkey "$work/ca.key" -extfile "$work/ca.ext" \
             -out "$work/certs/ca.pem" 2>/dev/null
+    # Keep the initial self-signed leaf as the switch's fallback.
+    cp "$work/certs/old.pem" "$work/certs/fallback.pem"
     for name in old new; do
         openssl req -new -key "$work/certs/$name.key" -subj "/CN=$name.example.com" |
             openssl x509 -req -days 30 -CA "$work/certs/ca.pem" -CAkey "$work/ca.key" -CAcreateserial \
@@ -147,6 +149,15 @@ if [ "$app" = onyx-deployer ]; then
         exit 1
     fi
 
+    echo "== key import with a nonstandard status or HTTP reason"
+    for name in structured reason; do
+        refused "Failed to import private key: no usable reply" 9 --debug --cert-name "$name"
+        if grep -qF "reply-marker" "$work/case.log"; then
+            echo "FAIL: unexpected reply details in the key import log" >&2
+            exit 1
+        fi
+    done
+
     echo "== certificate check fails: must stop before the stub gets a request"
     refused "is not the expected one" 0 --fingerprint "$(fingerprint new)"
     # The CA bundle of the image, which the README names. It does not hold the test CA.
@@ -168,12 +179,38 @@ if [ "$app" = onyx-deployer ]; then
         refused "redirect to $target not followed" 1 --insecure --username "$target"
     done
 
+    for target in https://redirect-marker@device https://redirect-marker@elsewhere 'test://device?note=redirect-marker'; do
+        case "$target" in
+        test:*) message="unsupported redirect scheme" ;;
+        *) message="redirect with user information refused" ;;
+        esac
+        refused "$message" 1 --insecure --username "$target"
+        if grep -qF "redirect-marker" "$work/case.log"; then
+            echo "FAIL: expected only the redirect diagnostic in the log" >&2
+            exit 1
+        fi
+    done
+
     # The stub redirects each command from json-login to internal-json-login, and serves the
     # new certificate once it is set. So each of these also covers the redirect and the change.
     echo "== certificate check passes, or none is asked for: must deploy"
     accepted 0 0 --fingerprint "$(fingerprint old)"
     accepted 0 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
-    accepted 0 0 --ca-file /certs/ca.pem
+    echo "== renewing the active name: stop on an untrusted fallback"
+    accepted 0 0 --ca-file /certs/ca.pem --cert-name renewal \
+        --cert-file /certs/old.pem --key-file /certs/old.key
+    rm "$work/state/active.pem"
+    # Login and three redirected commands through deletion, then no import.
+    refused "certificate verify failed" 7 --ca-file /certs/ca.pem --cert-name renewal --force-update
+    test -f "$work/state/fallback"
+    test ! -e "$work/state/active.pem"
+
+    echo "== using a different name: complete the CA-checked renewal"
+    accepted 0 0 --fingerprint "$(fingerprint fallback)" --cert-name renewal \
+        --cert-file /certs/old.pem --key-file /certs/old.key
+    rm "$work/state/fallback"
+    accepted 0 0 --ca-file /certs/ca.pem --cert-name replacement
+    test ! -e "$work/state/fallback"
     accepted 0 1 --insecure
     accepted 1 0
 fi
