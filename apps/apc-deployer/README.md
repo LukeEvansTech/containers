@@ -21,12 +21,12 @@ The example passes these four values to a shell in the container. It expands the
 into the arguments required by the Python script. Use `--insecure-cipher` only for
 a legacy device that needs it.
 
-| Variable              | Required | Description                                                                     |
-| --------------------- | -------- | ------------------------------------------------------------------------------- |
-| `APC_HOSTNAME`        | Yes      | APC NMC hostname or IP address                                                  |
-| `APC_USERNAME`        | Yes      | APC admin username                                                              |
-| `APC_PASSWORD`        | Yes      | APC admin password                                                              |
-| `APC_FINGERPRINT`     | Yes      | SSH host key fingerprint: SHA256 in base64 or hex, without the `SHA256:` prefix |
+| Variable          | Required | Description                                                                     |
+| ----------------- | -------- | ------------------------------------------------------------------------------- |
+| `APC_HOSTNAME`    | Yes      | APC NMC hostname or IP address                                                  |
+| `APC_USERNAME`    | Yes      | APC admin username                                                              |
+| `APC_PASSWORD`    | Yes      | APC admin password                                                              |
+| `APC_FINGERPRINT` | Yes      | SSH host key fingerprint: SHA256 in base64 or hex, without the `SHA256:` prefix |
 
 ## Usage
 

@@ -49,7 +49,11 @@ class PostRedirectHandler(urllib.request.HTTPRedirectHandler):
             ) from None
         if parts.username is not None:
             raise urllib.error.HTTPError(
-                req.full_url, code, "redirect with user information refused", headers, fp
+                req.full_url,
+                code,
+                "redirect with user information refused",
+                headers,
+                fp,
             )
         # Use a fixed message for schemes outside urllib's redirect set.
         if parts.scheme not in ("", "https", "http", "ftp"):

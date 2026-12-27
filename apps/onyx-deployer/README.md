@@ -22,24 +22,21 @@ The image runs `python3 /app/onyx_cert_updater.py` and requires command-line arg
 Use a separate post-processing wrapper to translate Cert Warden inputs into files and arguments.
 The following names are examples for that wrapper. The image ignores these variables.
 
-| Variable            | Required    | Description                                         | Example               |
-| ------------------- | ----------- | --------------------------------------------------- | --------------------- |
-| `CERTIFICATE_PEM`   | Yes         | Certificate from Cert Warden                        | `{{CERTIFICATE_PEM}}` |
-| `PRIVATE_KEY_PEM`   | Yes         | Private key from Cert Warden                        | `{{PRIVATE_KEY_PEM}}` |
-| `ONYX_HOSTNAME`     | Yes         | Switch hostname or IP                               | `10.0.0.1`            |
-| `ONYX_USERNAME`     | Yes         | Admin username                                      | `admin`               |
-| `ONYX_PASSWORD`     | Yes         | Password supplied to the wrapper                    | `<your password>`     |
-| `ONYX_CERT_NAME`    | No          | Certificate name on switch (default: `custom-cert`) | `my-cert`             |
-| `ONYX_NO_SAVE`      | No          | Skip saving config (default: false)                 | `false`               |
+| Variable          | Required | Description                                         | Example               |
+| ----------------- | -------- | --------------------------------------------------- | --------------------- |
+| `CERTIFICATE_PEM` | Yes      | Certificate from Cert Warden                        | `{{CERTIFICATE_PEM}}` |
+| `PRIVATE_KEY_PEM` | Yes      | Private key from Cert Warden                        | `{{PRIVATE_KEY_PEM}}` |
+| `ONYX_HOSTNAME`   | Yes      | Switch hostname or IP                               | `10.0.0.1`            |
+| `ONYX_USERNAME`   | Yes      | Admin username                                      | `admin`               |
+| `ONYX_PASSWORD`   | Yes      | Password supplied to the wrapper                    | `<your password>`     |
+| `ONYX_CERT_NAME`  | No       | Certificate name on switch (default: `custom-cert`) | `my-cert`             |
+| `ONYX_NO_SAVE`    | No       | Skip saving config (default: false)                 | `false`               |
 
 ### 3. Launch the image from the wrapper
 
-1. Write the two PEM values to separate files in a protected directory. Allow UID 65534
-   to read the files, mount the directory read-only at `/certs` and remove it after the run.
-2. Pass the switch settings as `--hostname`, `--username` and `--password` arguments.
-   Pass the mounted paths as `--cert-file /certs/fullchain.pem` and `--key-file /certs/privkey.pem`.
-3. Pass `--cert-name` when set and add `--no-save` only when requested. Choose a certificate
-   check as described below. The manual example shows the complete command.
+1. Write the two PEM values to separate files in a protected directory. Allow UID 65534 to read the files, mount the directory read-only at `/certs` and remove it after the run.
+2. Pass the switch settings as `--hostname`, `--username` and `--password` arguments. Pass the mounted paths as `--cert-file /certs/fullchain.pem` and `--key-file /certs/privkey.pem`.
+3. Pass `--cert-name` when set and add `--no-save` only when requested. Choose a certificate check as described below. The manual example shows the complete command.
 
 ### 4. Kubernetes Secret for Password
 
