@@ -129,12 +129,15 @@ first certificate in `--cert-file`. With `--ca-file`, the new certificate must p
 
 ## How It Works
 
-1. Reads the certificate and key from the paths given on the command line
-2. Authenticates to Onyx switch using form-based login (session cookie)
-3. Uses JSON API to import certificate and private key
-4. Sets the imported certificate as the HTTPS certificate
-5. Saves configuration (unless `--no-save` is specified)
-6. Verifies deployment and reports status
+1. Logs in and checks the active HTTPS certificate name and the requested certificate's expiry.
+2. Imports the certificate and key if the named certificate is missing or has a different expiry.
+3. Activates the certificate for HTTPS. Rerun after a failed activation to reuse the import.
+4. Saves the running configuration unless `--no-save` is specified, then checks the active name.
+
+When the requested certificate is already active and the expiry matches, a normal run makes
+no changes. This check does not confirm whether the configuration was saved or compare
+certificate contents. Use `--force-update` to replace a certificate with the same expiry
+or to repeat an incomplete key import.
 
 ## API Details
 
@@ -175,10 +178,20 @@ write memory
 - Ensure certificate and key match
 - Check that the certificate name doesn't conflict with existing certificates
 
+If the switch reports a missing private key, the deployer stops before reusing the
+certificate. Check the key and use `--force-update` to replace the incomplete import.
+
 ### Configuration Save Failures
 
-- Verify admin privileges on the account
-- Check switch has available storage for config
+A failed save returns exit code 2. Check the account's privileges and available storage.
+If the activation reply was lost, check which certificate is active before retrying.
+Review all pending changes on the switch before retrying. `write memory` saves the entire
+running configuration, including changes unrelated to HTTPS.
+
+Rerun the command with `--retry-save` to save without importing or activating a certificate.
+This requires the requested name to be active and the expiry to match. If using
+`--fingerprint`, supply the fingerprint of the certificate now served by the switch.
+You cannot combine `--retry-save` with `--force-update` or `--no-save`.
 
 ### Empty API Response
 
