@@ -35,6 +35,10 @@ jobs:
         if: matrix.app == 'apc-deployer'
         run: python3 -m unittest discover -s apps/apc-deployer
 
+      - name: Check Onyx deployment retries
+        if: matrix.app == 'onyx-deployer'
+        run: python3 -m unittest discover -s apps/onyx-deployer
+
       - name: Build the image
         run: docker build --platform linux/amd64 -t "smoke/$APP" "apps/$APP"
 
