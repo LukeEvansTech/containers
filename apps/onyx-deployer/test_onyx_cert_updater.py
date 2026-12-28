@@ -26,6 +26,9 @@ class RetryTests(unittest.TestCase):
         self.reject = None
         self.commands = []
         self.initial_pin = OLD_PIN
+        self.key_status = None
+        self.lose_activation_reply = False
+        self.fail_final_read = False
 
     def command(self, updater, cmd, label=None):
         self.commands.append(cmd)
@@ -33,23 +36,30 @@ class RetryTests(unittest.TestCase):
             return {"status": "ERROR"}
         data = []
         if cmd == "show web":
+            if self.fail_final_read and len(self.commands) > 1:
+                return None
             data = [
                 {"header": "Web User Interface", "HTTPS certificate name": self.active}
             ]
         elif cmd == "show crypto certificate":
-            data = [
-                {name: [{"Validity": [{"Expires": expires}]}]}
-                for name, expires in self.certs.items()
-            ]
+            for name, expires in self.certs.items():
+                fields = [{"Validity": [{"Expires": expires}]}]
+                if self.key_status is not None:
+                    fields.append({"Private Key": self.key_status})
+                data.append({name: fields})
         elif cmd == DELETE:
             del self.certs["target"]
         elif cmd == PUBLIC:
             self.certs["target"] = EXPIRY
+            self.key_status = "not present"
         elif cmd == PRIVATE:
+            self.key_status = "present"
             self.assertEqual(label, "private key import")
         elif cmd == ACTIVATE:
             self.assertEqual(updater.fingerprints, {self.initial_pin})
             self.active = "target"
+            if self.lose_activation_reply:
+                return None
         elif cmd == SAVE:
             self.assertIn(NEW_PIN, updater.fingerprints)
             self.saved = self.active
@@ -109,6 +119,47 @@ class RetryTests(unittest.TestCase):
         self.deploy()
         self.assertEqual(self.commands[2:], [ACTIVATE, SAVE, "show web"])
         self.assertEqual(self.saved, "target")
+
+    def test_exact_name_in_certificate_headings(self):
+        for suffix in ("", " (default-cert)"):
+            with self.subTest(suffix=suffix):
+                self.active = "previous"
+                self.certs = {
+                    "Certificate with name 'target-backup'": "2029/01/01 00:00:00",
+                    f"Certificate with name 'target'{suffix}": EXPIRY,
+                }
+                self.key_status = "present"
+                self.deploy()
+                self.assertEqual(self.commands[2:], [ACTIVATE, SAVE, "show web"])
+                self.deploy("--retry-save")
+                self.assertEqual(self.commands[2:], [SAVE, "show web"])
+
+    def test_failed_key_import_requires_explicit_replacement(self):
+        self.reject = PRIVATE
+        self.assertIn("--force-update", self.deploy(status=2))
+        self.reject = None
+        self.assertIn("--force-update", self.deploy(status=2))
+        self.assertEqual(self.commands, ["show web", "show crypto certificate"])
+        self.assertEqual(self.active, "previous")
+        self.deploy("--force-update")
+        self.assertEqual(
+            self.commands[2:], [DELETE, PUBLIC, PRIVATE, ACTIVATE, SAVE, "show web"]
+        )
+
+    def test_activation_applied_without_a_reply(self):
+        self.lose_activation_reply = True
+        self.assertIn("--retry-save", self.deploy(status=2))
+        self.assertEqual(self.saved, "previous")
+        self.assertIn("--retry-save", self.deploy())
+        self.assertEqual(self.commands, ["show web", "show crypto certificate"])
+        self.assertIn("Configuration saved", self.deploy("--retry-save"))
+        self.assertEqual(self.commands[2:], [SAVE, "show web"])
+        self.assertEqual(self.saved, "target")
+
+    def test_unconfirmed_final_read_fails(self):
+        self.fail_final_read = True
+        self.deploy(status=2)
+        self.assertEqual(self.commands[-2:], [SAVE, "show web"])
 
     def test_retry_save_is_explicit_and_does_not_reactivate(self):
         self.reject = SAVE

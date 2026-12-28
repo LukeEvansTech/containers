@@ -315,14 +315,21 @@ class OnyxCertUpdater:
         if not result or result.get("status") != "OK":
             return None
 
-        data = result.get("data", [])
-        for cert in data:
-            for item in cert.get(cert_name, []):
-                if "Validity" in item:
-                    validity = item["Validity"][0]
+        # Accept bare names and the headings shown by the Onyx CLI. A substring
+        # match could activate a different object such as "target-backup".
+        label = f"Certificate with name '{cert_name}'"
+        headings = (cert_name, label, f"{label} (default-cert)")
+        for cert in result.get("data", []):
+            for heading, fields in cert.items():
+                if heading not in headings:
+                    continue
+                info = {k: v for item in fields for k, v in item.items()}
+                if info.get("Validity"):
+                    validity = info["Validity"][0]
                     return {
                         "starts": validity.get("Starts"),
                         "expires": validity.get("Expires"),
+                        "key_status": info.get("Private Key"),
                     }
         return None
 
@@ -589,6 +596,13 @@ def main():
             )
             reuse = existing_expiry == new_expiry
 
+    if reuse and existing_validity["key_status"] not in (None, "present"):
+        print(
+            "ERROR: The switch did not confirm a private key for this certificate. "
+            "Check the key and use --force-update to repeat the import."
+        )
+        sys.exit(2)
+
     if reuse and not active_name:
         print("ERROR: Could not confirm the active HTTPS certificate!")
         sys.exit(2)
@@ -604,7 +618,8 @@ def main():
     elif reuse and active_name == args.cert_name:
         print(
             "HTTPS certificate already active (expiry dates match). "
-            "Skipped configuration save."
+            "Skipped configuration save. To persist this change, review all pending "
+            "switch changes before using --retry-save."
         )
         sys.exit(0)
     elif not reuse:
@@ -616,12 +631,19 @@ def main():
             updater.delete_certificate(args.cert_name)
 
         if not updater.import_certificate(args.cert_name, cert_pem, key_pem):
-            print("ERROR: Failed to import certificate!")
+            print(
+                "ERROR: Failed to import certificate! Check the certificate and key. "
+                "Use --force-update to replace an incomplete import."
+            )
             sys.exit(2)
 
     if not args.retry_save:
         if not updater.set_https_certificate(args.cert_name):
-            print("ERROR: Failed to set HTTPS certificate!")
+            print(
+                "ERROR: Failed to set HTTPS certificate! Check the active name. "
+                "If already active, review all pending changes before using "
+                "--retry-save. Use --force-update for an incomplete key import."
+            )
             sys.exit(2)
         if new_fingerprint is not None:
             updater.fingerprints.add(new_fingerprint)
@@ -640,7 +662,10 @@ def main():
         sys.exit(2)
 
     if not args.quiet:
-        print("Certificate updated successfully!")
+        if args.retry_save:
+            print("Configuration saved.")
+        else:
+            print("Certificate updated successfully!")
         print(f"HTTPS certificate is now: {new_info.get('cert_name')}")
 
     sys.exit(0)

@@ -178,9 +178,13 @@ write memory
 - Ensure certificate and key match
 - Check that the certificate name doesn't conflict with existing certificates
 
+If the switch reports a missing private key, the deployer stops before reusing the
+certificate. Check the key and use `--force-update` to replace the incomplete import.
+
 ### Configuration Save Failures
 
 A failed save returns exit code 2. Check the account's privileges and available storage.
+If the activation reply was lost, check which certificate is active before retrying.
 Review all pending changes on the switch before retrying. `write memory` saves the entire
 running configuration, including changes unrelated to HTTPS.
 
