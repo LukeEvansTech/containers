@@ -203,18 +203,29 @@ jobs:
     name: Build Status
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: build
+    needs: [detect-changes, build]
     if: always()
     steps:
       - name: Check build status
         run: |
-          if [ "${BUILD_RESULT}" == "failure" ]; then
-            echo "❌ Some builds failed"
-            exit 1
-          elif [ "${BUILD_RESULT}" == "skipped" ]; then
-            echo "⏭️ No apps to build"
-          else
-            echo "✅ All builds succeeded"
-          fi
+          # A build is skipped both when no app changed and when detection failed, so read both results.
+          case "${DETECT_RESULT}/${BUILD_RESULT}" in
+            success/success)
+              echo "✅ All builds succeeded"
+              ;;
+            success/skipped)
+              if [ "${APPS}" != "[]" ]; then
+                echo "❌ Builds were skipped for: ${APPS:-an empty app list}"
+                exit 1
+              fi
+              echo "⏭️ No apps to build"
+              ;;
+            *)
+              echo "❌ Not everything was built (detection: ${DETECT_RESULT}, builds: ${BUILD_RESULT})"
+              exit 1
+              ;;
+          esac
         env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          APPS: ${{ needs.detect-changes.outputs.apps }}
