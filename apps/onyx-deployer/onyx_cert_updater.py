@@ -482,7 +482,7 @@ def main():
     parser.add_argument(
         "--cert-file", required=True, help="X.509 Certificate filename (PEM format)"
     )
-    check = parser.add_mutually_exclusive_group()
+    check = parser.add_mutually_exclusive_group(required=True)
     check.add_argument(
         "--fingerprint",
         type=sha256_fingerprint,
@@ -499,8 +499,7 @@ def main():
     check.add_argument(
         "--insecure",
         action="store_true",
-        help="Do not check the switch's certificate. This is also what happens without "
-        "any of the three options, but a later version will require one of them",
+        help="Do not check the switch's certificate",
     )
     parser.add_argument(
         "--force-update",
@@ -562,11 +561,6 @@ def main():
     if args.insecure:
         updater.logger.warning(
             "--insecure selected. The switch's certificate is not checked."
-        )
-    elif args.fingerprint is None and args.ca_file is None:
-        updater.logger.warning(
-            "The switch's certificate is not checked. A later version will require one of"
-            " --fingerprint, --ca-file or --insecure"
         )
 
     # Login
