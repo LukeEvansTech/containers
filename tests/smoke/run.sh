@@ -107,27 +107,30 @@ refused() {
     fi
 }
 
-# Run the Onyx deployer and expect a saved certificate, no error, and the expected notices.
+# Run the Onyx deployer and expect a saved certificate, no error, and this many --insecure warnings.
 accepted() {
-    local notices=$1 warnings=$2
-    shift 2
-    local status=0 seen explicit
+    local warnings=$1
+    shift
+    local status=0 explicit
     rm -f "$work/state/active.pem"
     deploy secret --quiet "$@" >"$work/case.log" 2>&1 || status=$?
-    seen=$(grep -cF "A later version will require one of" "$work/case.log" || true)
     explicit=$(grep -cF -e "WARNING - --insecure selected" "$work/case.log" || true)
     if [ "$status" -ne 0 ] || [ ! -e "$work/state/active.pem" ] ||
-        [ "$seen" -ne "$notices" ] || [ "$explicit" -ne "$warnings" ] ||
+        [ "$explicit" -ne "$warnings" ] ||
         grep -q -e "ERROR" -e "WARNING: " "$work/case.log"; then
         cat "$work/case.log" >&2
-        echo "FAIL: exit $status, notices $seen/$notices, explicit warnings $explicit/$warnings" >&2
+        echo "FAIL: exit $status, explicit warnings $explicit/$warnings" >&2
         exit 1
     fi
 }
 
+# The Onyx deployer wants a certificate check named on every run.
+check=()
+if [ "$app" = onyx-deployer ]; then check=(--insecure); fi
+
 echo "== wrong password: must fail and change nothing"
 status=0
-deploy wrong || status=$?
+deploy wrong "${check[@]}" || status=$?
 if [ "$status" -eq 0 ] || [ "$status" -ge 64 ] || [ -e "$work/state/active.pem" ]; then
     echo "FAIL: exit $status with a wrong password" >&2
     exit 1
@@ -136,7 +139,7 @@ fi
 if [ "$app" = onyx-deployer ]; then
     echo "== rejected key import: must fail and log the status, not the command"
     status=0
-    deploy secret --cert-name rejected --debug >"$work/rejected.log" 2>&1 || status=$?
+    deploy secret --insecure --cert-name rejected --debug >"$work/rejected.log" 2>&1 || status=$?
     if grep -qF -e "PRIVATE KEY" -f <(grep -v -e "-----" "$work/certs/new.key") "$work/rejected.log"; then
         echo "FAIL: the output contains the text of the key command" >&2
         exit 1
@@ -151,7 +154,7 @@ if [ "$app" = onyx-deployer ]; then
 
     echo "== key import with a nonstandard status or HTTP reason"
     for name in structured reason; do
-        refused "Failed to import private key: no usable reply" 9 --debug --cert-name "$name"
+        refused "Failed to import private key: no usable reply" 9 --insecure --debug --cert-name "$name"
         if grep -qF "reply-marker" "$work/case.log"; then
             echo "FAIL: unexpected reply details in the key import log" >&2
             exit 1
@@ -165,6 +168,7 @@ if [ "$app" = onyx-deployer ]; then
     refused "certificate is not valid for" 0 --ca-file /certs/ca.pem --hostname elsewhere
 
     echo "== unusable options: must stop before the stub gets a request"
+    refused "one of the arguments --fingerprint --ca-file --insecure is required" 0
     refused "64 hex digits" 0 --fingerprint "$(fingerprint old | cut -c 2-)"
     refused "64 hex digits" 0 --fingerprint ""
     refused "doesn't exist" 0 --ca-file /certs/missing.pem
@@ -193,11 +197,11 @@ if [ "$app" = onyx-deployer ]; then
 
     # The stub redirects each command from json-login to internal-json-login, and serves the
     # new certificate once it is set. So each of these also covers the redirect and the change.
-    echo "== certificate check passes, or none is asked for: must deploy"
-    accepted 0 0 --fingerprint "$(fingerprint old)"
-    accepted 0 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
+    echo "== certificate check passes, or is switched off: must deploy"
+    accepted 0 --fingerprint "$(fingerprint old)"
+    accepted 0 --fingerprint "$(fingerprint new | tr -d : | tr '[:upper:]' '[:lower:]')"
     echo "== renewing the active name: stop on an untrusted fallback"
-    accepted 0 0 --ca-file /certs/ca.pem --cert-name renewal \
+    accepted 0 --ca-file /certs/ca.pem --cert-name renewal \
         --cert-file /certs/old.pem --key-file /certs/old.key
     rm "$work/state/active.pem"
     # Login and three redirected commands through deletion, then no import.
@@ -206,17 +210,16 @@ if [ "$app" = onyx-deployer ]; then
     test ! -e "$work/state/active.pem"
 
     echo "== using a different name: complete the CA-checked renewal"
-    accepted 0 0 --fingerprint "$(fingerprint fallback)" --cert-name renewal \
+    accepted 0 --fingerprint "$(fingerprint fallback)" --cert-name renewal \
         --cert-file /certs/old.pem --key-file /certs/old.key
     rm "$work/state/fallback"
-    accepted 0 0 --ca-file /certs/ca.pem --cert-name replacement
+    accepted 0 --ca-file /certs/ca.pem --cert-name replacement
     test ! -e "$work/state/fallback"
-    accepted 0 1 --insecure
-    accepted 1 0
+    accepted 1 --insecure
 fi
 
 echo "== right password: the device must end up serving the new certificate"
-deploy secret
+deploy secret "${check[@]}"
 diff <(openssl x509 -noout -fingerprint -sha256 -in "$work/state/active.pem") \
     <(openssl x509 -noout -fingerprint -sha256 -in "$work/certs/new.pem")
 if [ "$app" = onyx-deployer ]; then
@@ -232,7 +235,7 @@ if [ "$app" = onyx-deployer ]; then
             echo "FAIL: saved or reported an unverified replacement" >&2
             exit 1
         fi
-        accepted 0 0 --fingerprint "$(fingerprint untrusted)"
+        accepted 0 --fingerprint "$(fingerprint untrusted)"
     done
 fi
 echo "OK: $app"

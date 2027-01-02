@@ -93,7 +93,7 @@ python3 onyx_cert_updater.py \
 
 ## Checking the Switch's Certificate
 
-Give one of these options. The check runs on every connection, before the request is sent.
+One of these options is required. The check runs on every connection, before the request is sent.
 
 | Option              | Check                                                                               | Use it for                                 |
 | ------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -101,9 +101,8 @@ Give one of these options. The check runs on every connection, before the reques
 | `--fingerprint HEX` | The certificate has this SHA-256 fingerprint: 64 hex digits, with or without colons | The first deployment, self-signed switches |
 | `--insecure`        | None                                                                                | A switch that cannot use the other two     |
 
-The options exclude each other. With `--insecure` the log warns that the certificate is not
-checked. Without any option the check is also skipped and the log says a later version will
-require one of the three. Both messages appear even with `--quiet`.
+The options exclude each other. Without one of them the deployer stops before it connects. With
+`--insecure` the log warns that the certificate is not checked, even with `--quiet`.
 
 **Renewals:** the deployer replaces the switch's certificate, so a fingerprint is only right until
 the next renewal. Use `--ca-file` with the switch's hostname. Set `--hostname` to a name in the
